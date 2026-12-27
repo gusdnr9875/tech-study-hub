@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>MIPI I3C 저속 ROM 부팅 시뮬레이터 (모바일)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --content: #0b1220;
+      --border: #334155;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-fg: #0f172a;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --error: #fb7185;
+      --purple: #c084fc;
+      --code: #e2e8f0;
+    }
+    body.light {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --content: #f1f5f9;
+      --border: #cbd5e1;
+      --fg: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --success: #059669;
+      --warning: #d97706;
+      --error: #e11d48;
+      --purple: #7c3aed;
+      --code: #1e293b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .between { justify-content: space-between; }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+    h1 { font-size: 18px; margin: 4px 0 2px; }
+    h2 { font-size: 15px; margin: 0 0 6px; }
+    h3 { font-size: 14px; margin: 0 0 8px; }
+    .muted { color: var(--muted); font-size: 12.5px; }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--fg);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+    .btn.active { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+    .btn.sm { padding: 6px 10px; font-size: 12px; }
+    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .step-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .step-strip .btn { white-space: nowrap; flex-shrink: 0; }
+    .canvas-box {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px;
+    }
+    canvas { display: block; width: 720px; height: 225px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+    pre {
+      margin: 0;
+      padding: 10px;
+      border-radius: 10px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      color: var(--code);
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 768px) { .grid2 { grid-template-columns: 1.55fr 1fr; } }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+    .bar-bg {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .bar-fill { height: 100%; background: var(--success); transition: width 0.25s; }
+    .bit-grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 4px;
+      text-align: center;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 12px;
+      margin: 10px 0;
+    }
+    .bit-cell {
+      padding: 6px 2px;
+      border-radius: 6px;
+      background: var(--content);
+      border: 1px solid var(--border);
+    }
+    .bit-cell.tbit { background: var(--warning); color: #0f172a; border-color: transparent; font-weight: 700; }
+    .bit-lbl { font-size: 10px; opacity: 0.75; }
+    input[type="text"] {
+      background: var(--content);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-family: ui-monospace, Consolas, monospace;
+      font-weight: 700;
+      width: 88px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { border: 1px solid var(--border); padding: 7px 8px; text-align: left; }
+    th { background: var(--content); font-weight: 700; }
+    .hidden { display: none; }
+    .pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Top Header -->
+    <div class="card">
+      <div class="row between">
+        <div>
+          <span class="badge">OFFLINE MOBILE LAB</span>
+          <h1>MIPI I3C 저속(SDR) ROM 부팅 시뮬레이터</h1>
+          <div class="muted">단일 HTML 파일 · 오프라인 동작 · 좌우 스크롤 파형 지원</div>
+        </div>
+        <button id="themeBtn" class="btn sm">☀️ 라이트</button>
+      </div>
+
+      <div class="tabs" style="margin-top:10px;">
+        <button id="tabSim" class="btn sm active">⚡ 인터랙티브 시뮬레이터</button>
+        <button id="tabSheet" class="btn sm">📋 CCC·레지스터 요약표</button>
+      </div>
+    </div>
+
+    <!-- VIEW 1: SIMULATOR -->
+    <div id="viewSim" class="wrap" style="padding:0;">
+      <!-- Controls -->
+      <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="row between">
+          <div class="row">
+            <button id="btnPrev" class="btn sm">◀ 이전</button>
+            <button id="btnPlay" class="btn sm primary">▶ 자동 재생</button>
+            <button id="btnNext" class="btn sm">다음 ▶</button>
+            <button id="btnReset" class="btn sm">↺</button>
+          </div>
+          <span id="fsmBadge" class="pill" style="background:var(--content); border:1px solid var(--border);"></span>
+        </div>
+        <div class="row" style="font-size:12px;">
+          <span class="muted" style="font-weight:700;">역할:</span>
+          <button id="roleTarget" class="btn sm">Target Boot</button>
+          <button id="roleController" class="btn sm">Controller Boot</button>
+          <span class="muted" style="font-weight:700; margin-left:6px;">DAA:</span>
+          <button id="daaEnt" class="btn sm">ENTDAA (0x07)</button>
+          <button id="daaSet" class="btn sm">SETDASA (0x87)</button>
+        </div>
+      </div>
+
+      <!-- Step Strip -->
+      <div id="stepStrip" class="step-strip"></div>
+
+      <!-- Main 2-col -->
+      <div class="grid2">
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <!-- Waveform -->
+          <div class="card">
+            <div class="row between" style="margin-bottom:8px;">
+              <div>
+                <h2 id="stepTitle"></h2>
+                <div id="stepSubtitle" class="muted"></div>
+              </div>
+              <div class="row">
+                <span id="modeBadge" class="pill"></span>
+                <span id="clockBadge" class="pill" style="border:1px solid var(--border);"></span>
+              </div>
+            </div>
+            <div class="canvas-box">
+              <canvas id="waveCanvas" width="720" height="225"></canvas>
+            </div>
+            <div class="legend">
+              <span><i class="dot" style="background:var(--primary)"></i>SCL (Push-Pull)</span>
+              <span><i class="dot" style="background:var(--warning)"></i>SDA Open-Drain (RC 상승)</span>
+              <span><i class="dot" style="background:var(--success)"></i>SDA Push-Pull (직각)</span>
+              <span><i class="dot" style="background:var(--purple)"></i>9th Bit (ACK/T-bit)</span>
+            </div>
+          </div>
+
+          <!-- Description & Code -->
+          <div class="card">
+            <h3>버스 &amp; Boot ROM 내부 동작</h3>
+            <p id="stepDesc" style="margin:0 0 10px; font-size:13.5px;"></p>
+            <div class="muted" style="margin-bottom:4px; font-weight:700;">ROM Firmware 핵심 동작 (Pseudo-C)</div>
+            <pre id="stepCode"></pre>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <!-- Registers -->
+          <div class="card">
+            <h3>ROM 하드웨어 레지스터 상태</h3>
+            <div id="regList"></div>
+            <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+              <div class="row between" style="font-size:12px;">
+                <span class="muted">SRAM 부트 이미지 적재</span>
+                <strong id="sramPct">0%</strong>
+              </div>
+              <div class="bar-bg"><div id="sramBar" class="bar-fill" style="width:0%"></div></div>
+            </div>
+          </div>
+
+          <!-- T-bit Lab -->
+          <div class="card">
+            <h3>실습: 9번째 비트 (T-bit) 계산기</h3>
+            <div class="muted" style="margin-bottom:8px;">Private Write 시 자동 생성되는 Odd Parity T-bit 확인</div>
+            <div class="row">
+              <span class="muted">Hex:</span>
+              <input id="hexInput" type="text" value="0x55" maxlength="4" />
+              <button id="randByte" class="btn sm">랜덤</button>
+            </div>
+            <div id="bitBoxes" class="bit-grid"></div>
+            <div id="parityExplain" class="muted"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: CHEATSHEET -->
+    <div id="viewSheet" class="wrap hidden" style="padding:0;">
+      <div class="card">
+        <h2>ROM 부팅 필수 CCC 치트시트</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>CCC</th><th>구분</th><th>Hex</th><th>ROM 부팅 역할</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>RSTDAA</strong></td><td>Broadcast</td><td><code>0x06</code></td><td>기존 Dynamic Address 초기화 (Warm Boot 필수)</td></tr>
+              <tr><td><strong>ENTDAA</strong></td><td>Broadcast</td><td><code>0x07</code></td><td>48-bit PID+BCR+DCR 중재 후 동적 주소 부여</td></tr>
+              <tr><td><strong>SETAASA</strong></td><td>Broadcast</td><td><code>0x29</code></td><td>Static Address를 그대로 Dynamic Address로 승격</td></tr>
+              <tr><td><strong>SETDASA</strong></td><td>Direct Set</td><td><code>0x87</code></td><td>특정 Static Address 장치에 원하는 동적 주소 지정</td></tr>
+              <tr><td><strong>SETMWL/MRL</strong></td><td>Bcast/Direct</td><td><code>0x08/0x09</code></td><td>최대 Write/Read 바이트 길이 제한 (FIFO 보호)</td></tr>
+              <tr><td><strong>GETSTATUS</strong></td><td>Direct Get</td><td><code>0x8C</code></td><td>Target 상태 16-bit 조회</td></tr>
+              <tr><td><strong>GETPID/BCR/DCR</strong></td><td>Direct Get</td><td><code>0x8D~0x8F</code></td><td>칩 고유 ID · 버스 특성 · 장치 종류 조회</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>저속 ROM 부팅 실무 체크리스트 4가지</h2>
+        <ul style="margin:6px 0 0; padding-left:18px; font-size:13.5px; display:flex; flex-direction:column; gap:6px;">
+          <li><strong>Clock Stretching 금지</strong>: Target(ROM)은 바빠도 SCL을 못 잡음 → <strong>256B 청크 Write + Status Polling Read</strong> 필수!</li>
+          <li><strong>권장 저속 클럭</strong>: Open-Drain <code>100kHz ~ 1MHz</code>, Push-Pull <code>1MHz ~ 4MHz</code> (PLL 미동작 상태에서도 안정).</li>
+          <li><strong>Pull-up 저항</strong>: I2C용 4.7~10kΩ은 느림 → I3C는 <code>1kΩ ~ 2.2kΩ</code> 또는 Controller 내장 Weak Pull-up 사용.</li>
+          <li><strong>BCR 권장값</strong>: <code>0x01</code> (I3C Target, SDR 전용, HDR/IBI 미사용, Speed Limit=1).</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = { role: "target", daa: "entdaa", step: 0, playing: false, timer: null };
+
+    function getSteps() {
+      const isTarget = state.role === "target";
+      const isEnt = state.daa === "entdaa";
+      const roleLabel = isTarget ? "Host → Boot ROM(Target)" : "Boot ROM(Controller) → 외부 장치";
+      return [
+        {
+          short: "1. HW초기화", title: "Step 1. POR & 저속 I3C 초기화", subtitle: roleLabel,
+          mode: "BUS IDLE", modeType: "idle", clock: "SCL=1, SDA=1", fsm: "HW_INIT", sram: 0,
+          desc: isTarget
+            ? "Boot ROM이 저속 클럭으로 I3C Target 블록을 켜고, 하드웨어가 DAA에 자동 응답하도록 48-bit PID, BCR(0x01), DCR(0x00)을 먼저 세팅합니다."
+            : "Boot ROM이 I3C Controller 모드로 초기화되고 저속 안전 클럭(OD 1MHz / PP 4MHz)을 설정합니다.",
+          code: isTarget
+            ? "I3C->STATIC_ADDR = 0x2A;\nI3C->PID = 0x00001234_56780001;\nI3C->BCR = 0x01; // SDR-only\nI3C->CTRL = TARGET_ENABLE;"
+            : "I3C->CLK_OD = div(1MHz);\nI3C->CLK_PP = div(4MHz);\nI3C->CTRL = CONTROLLER_ENABLE;",
+          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x00 (미할당)", FIFO: "0 / 256 B" },
+          wave: [{ label: "IDLE", bits: [1,1,1,1,1,1,1,1], mode: "od", tag: "Bus Free" }]
+        },
+        {
+          short: "2. RSTDAA", title: "Step 2. RSTDAA (0x06) — 주소 초기화", subtitle: "Warm Boot 시 이전 Dynamic Address 꼬임 방지",
+          mode: "OD → PP", modeType: "mixed", clock: "OD 1M → PP 4M", fsm: "WAIT_DAA", sram: 0,
+          desc: "Controller가 Open-Drain으로 START + 0x7E/W를 보내고 ACK를 받은 뒤, Push-Pull로 전환해 RSTDAA(0x06) + Odd Parity(T=1)를 전송합니다.",
+          code: isTarget
+            ? "// HW Target FSM 자동 처리:\n// 0x7E/W ACK -> 0x06 -> DYN_ADDR = 0"
+            : "i3c_send_ccc_broadcast(0x06 /* RSTDAA */);",
+          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x00 (초기화)", FIFO: "0 / 256 B" },
+          wave: [
+            { label: "S", bits: [0], mode: "od", tag: "START" },
+            { label: "0x7E+W", bits: [1,1,1,1,1,1,0,0], mode: "od", tag: "Broadcast" },
+            { label: "ACK", bits: [0], mode: "od", isNinth: true, tag: "ACK" },
+            { label: "0x06", bits: [0,0,0,0,0,1,1,0], mode: "pp", tag: "RSTDAA" },
+            { label: "T=1", bits: [1], mode: "pp", isNinth: true, tag: "Parity" },
+            { label: "P", bits: [1], mode: "pp", tag: "STOP" }
+          ]
+        },
+        isEnt ? {
+          short: "3. ENTDAA", title: "Step 3. ENTDAA (0x07) — PID 중재 & 주소 확정", subtitle: "Target PID+BCR+DCR 응답 → Dynamic Address 0x08 부여",
+          mode: "OPEN-DRAIN", modeType: "od", clock: "OD 1MHz", fsm: "ADDR_ASSIGNED", sram: 0,
+          desc: "ENTDAA(0x07) 후 ReSTART + 0x7E/R에서 Target이 48-bit PID + BCR + DCR을 Open-Drain으로 송출하고, Controller가 0x08 + Parity를 부여해 ACK로 확정합니다.",
+          code: isTarget
+            ? "while (!(I3C->STATUS & STAT_DA_VALID)) {\n    check_timeout();\n} // DYN_ADDR = 0x08 확정!"
+            : "i3c_send_ccc_broadcast(0x07 /* ENTDAA */);\ni3c_entdaa_assign_da(0x08);",
+          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (VALID!)", FIFO: "0 / 256 B" },
+          wave: [
+            { label: "0x07", bits: [0,0,0,0,0,1,1,1], mode: "pp", tag: "ENTDAA" },
+            { label: "Sr+7E/R", bits: [1,1,1,1,1,1,0,1], mode: "od", tag: "ReSTART" },
+            { label: "PID+BCR", bits: [0,1,0,1,1,0,0,1], mode: "od", tag: "64b 응답" },
+            { label: "DA=0x08", bits: [0,0,0,1,0,0,0,0], mode: "od", tag: "주소+P" },
+            { label: "ACK", bits: [0], mode: "od", isNinth: true, tag: "확정" }
+          ]
+        } : {
+          short: "3. SETDASA", title: "Step 3. SETDASA (0x87) — Static→Dynamic 고속 승격", subtitle: "PID 중재 생략: Static(0x2A) → Dynamic(0x08)",
+          mode: "OD → PP", modeType: "mixed", clock: "OD 1M → PP 4M", fsm: "ADDR_ASSIGNED", sram: 0,
+          desc: "Static Address(0x2A)를 이미 아는 1:1 연결이라면 SETDASA(0x87)로 중재 없이 1바이트만에 Dynamic Address(0x08)를 확정합니다.",
+          code: isTarget
+            ? "// Static 0x2A 매칭 -> 새 DA 0x08 반영\nwhile (!(I3C->STATUS & STAT_DA_VALID)) {}"
+            : "i3c_send_ccc_direct_set(0x87, 0x2A, 0x08 << 1);",
+          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (VALID!)", FIFO: "0 / 256 B" },
+          wave: [
+            { label: "0x87", bits: [1,0,0,0,0,1,1,1], mode: "pp", tag: "SETDASA" },
+            { label: "Sr+2A/W", bits: [0,1,0,1,0,1,0,0], mode: "od", tag: "Static 0x2A" },
+            { label: "ACK", bits: [0], mode: "od", isNinth: true, tag: "ACK" },
+            { label: "0x08<<1", bits: [0,0,0,1,0,0,0,0], mode: "pp", tag: "New DA" },
+            { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "Parity" }
+          ]
+        },
+        {
+          short: "4. 헤더수신", title: "Step 4. Private Write — Boot Header (Push-Pull)", subtitle: "Magic, Size, LoadAddr, EntryAddr, CRC32 수신",
+          mode: "PUSH-PULL", modeType: "pp", clock: "PP 4MHz", fsm: "WAIT_HEADER", sram: 10,
+          desc: "Dynamic Address(0x08)로 직접 통신합니다. 데이터는 깔끔한 Push-Pull 직각 파형으로 전송되며 매 바이트 뒤 Odd Parity(T-bit)가 붙습니다.",
+          code: "boot_header_t hdr;\ni3c_target_recv(&hdr, sizeof(hdr));\nif (hdr.magic != 0x49334342) return ERR_HDR;",
+          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (ACTIVE)", FIFO: "20 / 256 B" },
+          wave: [
+            { label: "0x08+W", bits: [0,0,0,1,0,0,0,0], mode: "od", tag: "DynAddr" },
+            { label: "ACK", bits: [0], mode: "od", isNinth: true, tag: "ACK" },
+            { label: "0x49('I')", bits: [0,1,0,0,1,0,0,1], mode: "pp", tag: "Magic[0]" },
+            { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "Odd P" },
+            { label: "0x33('3')", bits: [0,0,1,1,0,0,1,1], mode: "pp", tag: "Magic[1]" },
+            { label: "T=1", bits: [1], mode: "pp", isNinth: true, tag: "Odd P" }
+          ]
+        },
+        {
+          short: "5. 청크+폴링", title: "Step 5. Clock Stretching 금지 대응: 청크+Polling", subtitle: "256B Write 후 Private Read로 READY 확인 (T-bit=0 종료)",
+          mode: "PUSH-PULL", modeType: "pp", clock: "PP 4MHz", fsm: "RECV_CHUNKS", sram: 75,
+          desc: "I3C는 Clock Stretching이 금지되므로 256B 청크마다 Host가 Private Read(0x08/R)로 READY 상태를 확인합니다. ROM은 마지막 바이트 뒤 T-bit=0으로 응답 끝을 알립니다.",
+          code: "while (remain > 0) {\n  i3c_recv_chunk(sram_ptr, 256);\n  i3c_tx_status(STATUS_READY); // T=0 End\n  remain -= 256;\n}",
+          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (ACTIVE)", FIFO: "256 / 256 B" },
+          wave: [
+            { label: "0x08+R", bits: [0,0,0,1,0,0,0,1], mode: "od", tag: "Status Read" },
+            { label: "ACK", bits: [0], mode: "od", isNinth: true, tag: "ACK" },
+            { label: "0x01", bits: [0,0,0,0,0,0,0,1], mode: "pp", tag: "READY" },
+            { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "End-of-Data" },
+            { label: "P", bits: [1], mode: "pp", tag: "STOP" }
+          ]
+        },
+        {
+          short: "6. 검증&점프", title: "Step 6. CRC32 검증 → I3C 정리 → SRAM 점프!", subtitle: "부트 이미지 100% 적재 완료 · BL1 제어권 이양",
+          mode: "BOOT OK", modeType: "done", clock: "I3C OFF", fsm: "JUMP_SRAM", sram: 100,
+          desc: "전체 이미지 CRC32 검증을 통과하면 STATUS_BOOT_OK를 응답하고, I3C 블록을 비활성화한 뒤 SRAM Entry Address로 점프해 부팅을 완료합니다.",
+          code: "if (crc32(load, size) == hdr.crc32) {\n  i3c_tx_status(STATUS_BOOT_OK);\n  I3C->CTRL = 0;\n  ((void(*)(void))hdr.entry_addr)();\n}",
+          regs: { CTRL: "0x00 (CLEAN)", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (DONE)", FIFO: "CRC32 OK!" },
+          wave: [
+            { label: "0x08+R", bits: [0,0,0,1,0,0,0,1], mode: "od", tag: "Final" },
+            { label: "ACK", bits: [0], mode: "od", isNinth: true, tag: "ACK" },
+            { label: "0xAA", bits: [1,0,1,0,1,0,1,0], mode: "pp", tag: "BOOT_OK" },
+            { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "End" },
+            { label: "JUMP!", bits: [1,1,1,1], mode: "pp", tag: "0x20000000" }
+          ]
+        }
+      ];
+    }
+
+    function cv(name) { return getComputedStyle(document.body).getPropertyValue(name).trim(); }
+
+    function drawWave(stepObj) {
+      const canvas = document.getElementById("waveCanvas");
+      const ctx = canvas.getContext("2d");
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const cText = cv("--fg"), cMuted = cv("--muted"), cBorder = cv("--border");
+      const cScl = cv("--primary"), cOd = cv("--warning"), cPp = cv("--success"), cNinth = cv("--purple");
+
+      ctx.font = "bold 12px monospace";
+      ctx.fillStyle = cScl; ctx.fillText("SCL", 10, 70);
+      ctx.fillStyle = cPp; ctx.fillText("SDA", 10, 160);
+
+      ctx.strokeStyle = cBorder; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+      [48, 88, 136, 180].forEach(y => { ctx.beginPath(); ctx.moveTo(46, y); ctx.lineTo(W - 10, y); ctx.stroke(); });
+      ctx.setLineDash([]);
+
+      const flat = [];
+      stepObj.wave.forEach(seg => seg.bits.forEach((b, bi) => flat.push({
+        bit: b, mode: seg.mode, isNinth: !!seg.isNinth,
+        segLabel: bi === 0 ? seg.label : null, segTag: bi === 0 ? seg.tag : null, segLen: seg.bits.length
+      })));
+
+      const startX = 52, bitW = Math.min(32, Math.max(18, (W - startX - 14) / Math.max(1, flat.length)));
+      let curX = startX;
+      flat.forEach((item, idx) => {
+        const x1 = curX, x2 = x1 + bitW;
+        if (item.isNinth) { ctx.fillStyle = "rgba(192,132,252,0.16)"; ctx.fillRect(x1, 30, bitW, 166); }
+        if (item.segLabel) {
+          const gw = item.segLen * bitW;
+          ctx.strokeStyle = item.isNinth ? cNinth : (item.mode === "od" ? cOd : cPp);
+          ctx.lineWidth = 1.5; ctx.strokeRect(x1 + 1, 8, Math.max(20, gw - 2), 20);
+          ctx.fillStyle = cText; ctx.font = "bold 11px monospace"; ctx.textAlign = "center";
+          ctx.fillText(item.segLabel, x1 + gw / 2, 22);
+          if (item.segTag) { ctx.fillStyle = cMuted; ctx.font = "11px sans-serif"; ctx.fillText(item.segTag, x1 + gw / 2, 212); }
+          ctx.textAlign = "left";
+        }
+        ctx.strokeStyle = cScl; ctx.lineWidth = 2.5; ctx.beginPath();
+        if (stepObj.modeType === "idle") { ctx.moveTo(x1, 48); ctx.lineTo(x2, 48); }
+        else {
+          const mid = x1 + bitW * 0.45;
+          ctx.moveTo(x1, 88); ctx.lineTo(mid, 88); ctx.lineTo(mid, 48); ctx.lineTo(x2 - 2, 48); ctx.lineTo(x2 - 2, 88); ctx.lineTo(x2, 88);
+        }
+        ctx.stroke();
+
+        const sdaCol = item.isNinth ? cNinth : (item.mode === "od" ? cOd : cPp);
+        ctx.strokeStyle = sdaCol; ctx.lineWidth = 3;
+        const yVal = item.bit ? 136 : 180;
+        const prevBit = idx > 0 ? flat[idx - 1].bit : 1;
+        const yPrev = prevBit ? 136 : 180;
+        ctx.beginPath();
+        if (item.mode === "od" && prevBit === 0 && item.bit === 1) {
+          ctx.moveTo(x1, yPrev); ctx.quadraticCurveTo(x1 + bitW * 0.18, 139, x1 + bitW * 0.65, 136); ctx.lineTo(x2, 136);
+        } else {
+          ctx.moveTo(x1, yPrev); ctx.lineTo(x1, yVal); ctx.lineTo(x2, yVal);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = cText; ctx.font = "bold 11px monospace"; ctx.textAlign = "center";
+        ctx.fillText(String(item.bit), x1 + bitW / 2, 162); ctx.textAlign = "left";
+        curX = x2;
+      });
+    }
+
+    function renderUI() {
+      const steps = getSteps();
+      const cur = steps[state.step];
+      document.getElementById("roleTarget").className = "btn sm" + (state.role === "target" ? " active" : "");
+      document.getElementById("roleController").className = "btn sm" + (state.role === "controller" ? " active" : "");
+      document.getElementById("daaEnt").className = "btn sm" + (state.daa === "entdaa" ? " active" : "");
+      document.getElementById("daaSet").className = "btn sm" + (state.daa === "setdasa" ? " active" : "");
+
+      const strip = document.getElementById("stepStrip");
+      strip.innerHTML = "";
+      steps.forEach((s, i) => {
+        const b = document.createElement("button");
+        b.className = "btn sm" + (i === state.step ? " active" : "");
+        b.textContent = s.short;
+        b.onclick = () => { stopPlay(); state.step = i; renderUI(); };
+        strip.appendChild(b);
+      });
+
+      document.getElementById("stepTitle").textContent = cur.title;
+      document.getElementById("stepSubtitle").textContent = cur.subtitle;
+      document.getElementById("stepDesc").textContent = cur.desc;
+      document.getElementById("stepCode").textContent = cur.code;
+      document.getElementById("clockBadge").textContent = cur.clock;
+      document.getElementById("fsmBadge").textContent = cur.fsm;
+
+      const mb = document.getElementById("modeBadge");
+      mb.textContent = cur.mode;
+      mb.style.background = (cur.modeType === "od" || cur.modeType === "mixed") ? "var(--warning)" : (cur.modeType === "pp" || cur.modeType === "done") ? "var(--success)" : "var(--content)";
+      mb.style.color = (cur.modeType === "idle") ? "var(--fg)" : "#0f172a";
+
+      const regList = document.getElementById("regList");
+      regList.innerHTML = "";
+      Object.entries(cur.regs).forEach(([k, v]) => {
+        const hi = v.includes("VALID") || v.includes("OK");
+        const div = document.createElement("div");
+        div.className = "reg-row";
+        div.innerHTML = `<span class="muted">${k}</span><span style="${hi ? 'color:var(--success);font-weight:700;' : ''}">${v}</span>`;
+        regList.appendChild(div);
+      });
+      document.getElementById("sramPct").textContent = cur.sram + "%";
+      document.getElementById("sramBar").style.width = cur.sram + "%";
+      document.getElementById("btnPlay").textContent = state.playing ? "⏸ 일시정지" : "▶ 자동 재생";
+      drawWave(cur);
+    }
+
+    function updateParity() {
+      const raw = document.getElementById("hexInput").value.trim().replace(/^0x/i, "");
+      const val = parseInt(raw, 16);
+      const boxes = document.getElementById("bitBoxes");
+      const exp = document.getElementById("parityExplain");
+      if (!Number.isFinite(val) || val < 0 || val > 255) { exp.textContent = "0x00 ~ 0xFF 사이 값을 입력하세요."; return; }
+      const bin = val.toString(2).padStart(8, "0");
+      const ones = bin.split("").filter(c => c === "1").length;
+      const tBit = ones % 2 === 0 ? 1 : 0;
+      boxes.innerHTML = bin.split("").map((b, i) => `<div class="bit-cell"><div class="bit-lbl">D${7-i}</div><strong>${b}</strong></div>`).join("") +
+        `<div class="bit-cell tbit"><div class="bit-lbl">T</div><strong>${tBit}</strong></div>`;
+      exp.innerHTML = `0x${val.toString(16).toUpperCase().padStart(2,"0")}의 1이 ${ones}개 → 전체 홀수(${ones+tBit}개) 맞추기 위해 <strong>T-bit = ${tBit}</strong>`;
+    }
+
+    function stopPlay() { state.playing = false; if (state.timer) { clearInterval(state.timer); state.timer = null; } }
+    document.getElementById("btnPrev").onclick = () => { stopPlay(); state.step = Math.max(0, state.step - 1); renderUI(); };
+    document.getElementById("btnNext").onclick = () => { stopPlay(); state.step = Math.min(getSteps().length - 1, state.step + 1); renderUI(); };
+    document.getElementById("btnReset").onclick = () => { stopPlay(); state.step = 0; renderUI(); };
+    document.getElementById("btnPlay").onclick = () => {
+      if (state.playing) { stopPlay(); renderUI(); return; }
+      state.playing = true; renderUI();
+      state.timer = setInterval(() => {
+        if (state.step < getSteps().length - 1) { state.step++; renderUI(); }
+        else { stopPlay(); renderUI(); }
+      }, 2800);
+    };
+    document.getElementById("roleTarget").onclick = () => { stopPlay(); state.role = "target"; renderUI(); };
+    document.getElementById("roleController").onclick = () => { stopPlay(); state.role = "controller"; renderUI(); };
+    document.getElementById("daaEnt").onclick = () => { stopPlay(); state.daa = "entdaa"; renderUI(); };
+    document.getElementById("daaSet").onclick = () => { stopPlay(); state.daa = "setdasa"; renderUI(); };
+    document.getElementById("hexInput").addEventListener("input", updateParity);
+    document.getElementById("randByte").onclick = () => {
+      document.getElementById("hexInput").value = "0x" + Math.floor(Math.random()*256).toString(16).toUpperCase().padStart(2,"0");
+      updateParity();
+    };
+    document.getElementById("themeBtn").onclick = () => {
+      const isLight = document.body.classList.toggle("light");
+      document.getElementById("themeBtn").textContent = isLight ? "🌙 다크" : "☀️ 라이트";
+      renderUI();
+    };
+    document.getElementById("tabSim").onclick = () => {
+      document.getElementById("viewSim").classList.remove("hidden");
+      document.getElementById("viewSheet").classList.add("hidden");
+      document.getElementById("tabSim").classList.add("active");
+      document.getElementById("tabSheet").classList.remove("active");
+      renderUI();
+    };
+    document.getElementById("tabSheet").onclick = () => {
+      document.getElementById("viewSim").classList.add("hidden");
+      document.getElementById("viewSheet").classList.remove("hidden");
+      document.getElementById("tabSheet").classList.add("active");
+      document.getElementById("tabSim").classList.remove("active");
+    };
+
+    renderUI();
+    updateParity();
+  </script>
+</body>
+</html>

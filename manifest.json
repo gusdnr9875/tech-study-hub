@@ -1,0 +1,9 @@
+{
+  "name": "내 기술 스터디 허브",
+  "short_name": "TechStudy",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "ko"
+}

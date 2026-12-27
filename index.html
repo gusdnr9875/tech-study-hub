@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>내 기술 스터디 허브 (모바일)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 18px;
+      background: #0f172a; color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 6px; }
+    .sub { color: #94a3b8; font-size: 13.5px; margin-bottom: 18px; }
+    .card {
+      display: block; text-decoration: none; color: inherit;
+      background: #1e293b; border: 1px solid #334155; border-radius: 14px;
+      padding: 16px; margin-bottom: 12px; transition: border-color 0.2s;
+    }
+    .card:hover { border-color: #38bdf8; }
+    .tag {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      background: #0ea5e9; color: #0f172a; font-size: 11px; font-weight: 700; margin-bottom: 6px;
+    }
+    .title { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+    .desc { font-size: 13px; color: #94a3b8; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>⚡ 내 기술 스터디 인터랙티브 노트</h1>
+    <div class="sub">출퇴근길이나 폰에서 바로 열어보고 눌러보며 익히는 인터랙티브 시뮬레이터 모음</div>
+
+    <a class="card" href="./i3c-rom-boot.html">
+      <span class="tag">MIPI I3C · ROM BOOT</span>
+      <div class="title">MIPI I3C 저속(SDR) ROM 부팅 시뮬레이터 &amp; CCC 치트시트</div>
+      <div class="desc">Target/Controller 전환 · ENTDAA vs SETDASA · 실시간 SCL/SDA 파형(Open-Drain RC 곡선 vs Push-Pull) · T-bit 패리티 계산기</div>
+    </a>
+  </div>
+</body>
+</html>
