@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>USI SPI 저속 ROM 부팅 시뮬레이터 (모바일)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --content: #0b1220;
+      --border: #334155;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-fg: #0f172a;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --error: #fb7185;
+      --purple: #c084fc;
+      --code: #e2e8f0;
+    }
+    body.light {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --content: #f1f5f9;
+      --border: #cbd5e1;
+      --fg: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --success: #059669;
+      --warning: #d97706;
+      --error: #e11d48;
+      --purple: #7c3aed;
+      --code: #1e293b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .between { justify-content: space-between; }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--success);
+      color: #0f172a;
+    }
+    h1 { font-size: 18px; margin: 4px 0 2px; }
+    h2 { font-size: 15px; margin: 0 0 6px; }
+    h3 { font-size: 14px; margin: 0 0 8px; }
+    .muted { color: var(--muted); font-size: 12.5px; }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--fg);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+    }
+    .btn.primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+    .btn.active { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+    .btn.sm { padding: 6px 10px; font-size: 12px; }
+    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap; }
+    .step-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .step-strip .btn { white-space: nowrap; flex-shrink: 0; }
+    .canvas-box {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px;
+    }
+    canvas { display: block; width: 740px; height: 270px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+    pre {
+      margin: 0;
+      padding: 10px;
+      border-radius: 10px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      color: var(--code);
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 768px) { .grid2 { grid-template-columns: 1.55fr 1fr; } }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+    .bar-bg {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .bar-fill { height: 100%; background: var(--success); transition: width 0.25s; }
+    .mux-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin: 8px 0;
+      text-align: center;
+      font-size: 12px;
+    }
+    .mux-box {
+      padding: 8px 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--muted);
+    }
+    .mux-box.on {
+      border-color: var(--success);
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--fg);
+      font-weight: 700;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { border: 1px solid var(--border); padding: 7px 8px; text-align: left; }
+    th { background: var(--content); font-weight: 700; }
+    .hidden { display: none; }
+    .pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Top Header -->
+    <div class="card">
+      <div class="row between">
+        <div>
+          <div class="row" style="margin-bottom:4px;">
+            <a href="./index.html" class="btn sm">← 허브 목록</a>
+            <span class="badge">USI · 4-WIRE SPI BOOT</span>
+          </div>
+          <h1>USI 기반 SPI 저속 ROM 부팅 시뮬레이터</h1>
+          <div class="muted">USI 프로토콜 멀티플렉싱(UART/SPI/I2C) · 4선(nSS/SCLK/MOSI/MISO) 파형 · Manual CS 제어</div>
+        </div>
+        <button id="themeBtn" class="btn sm">☀️ 라이트</button>
+      </div>
+
+      <div class="tabs" style="margin-top:10px;">
+        <button id="tabSim" class="btn sm active">⚡ 인터랙티브 시뮬레이터</button>
+        <button id="tabSheet" class="btn sm">📋 USI·SPI 레지스터 &amp; 함정 요약</button>
+      </div>
+    </div>
+
+    <!-- VIEW 1: SIMULATOR -->
+    <div id="viewSim" class="wrap" style="padding:0;">
+      <!-- Controls -->
+      <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="row between">
+          <div class="row">
+            <button id="btnPrev" class="btn sm">◀ 이전</button>
+            <button id="btnPlay" class="btn sm primary">▶ 자동 재생</button>
+            <button id="btnNext" class="btn sm">다음 ▶</button>
+            <button id="btnReset" class="btn sm">↺</button>
+          </div>
+          <span id="fsmBadge" class="pill" style="background:var(--content); border:1px solid var(--border);"></span>
+        </div>
+        <div class="row" style="font-size:12px;">
+          <span class="muted" style="font-weight:700;">부팅 구조:</span>
+          <button id="roleMaster" class="btn sm">Master Boot (NOR Flash 읽기)</button>
+          <button id="roleSlave" class="btn sm">Slave Boot (Host 다운로드)</button>
+          <span class="muted" style="font-weight:700; margin-left:6px;">클럭 모드:</span>
+          <button id="mode0Btn" class="btn sm">Mode 0 (0,0)</button>
+          <button id="mode3Btn" class="btn sm">Mode 3 (1,1)</button>
+        </div>
+      </div>
+
+      <!-- Step Strip -->
+      <div id="stepStrip" class="step-strip"></div>
+
+      <!-- Main 2-col -->
+      <div class="grid2">
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <!-- 4-Wire Logic Analyzer Waveform -->
+          <div class="card">
+            <div class="row between" style="margin-bottom:8px;">
+              <div>
+                <h2 id="stepTitle"></h2>
+                <div id="stepSubtitle" class="muted"></div>
+              </div>
+              <div class="row">
+                <span id="csBadge" class="pill"></span>
+                <span id="clockBadge" class="pill" style="border:1px solid var(--border);"></span>
+              </div>
+            </div>
+            <div class="canvas-box">
+              <canvas id="waveCanvas" width="740" height="270"></canvas>
+            </div>
+            <div class="legend">
+              <span><i class="dot" style="background:var(--warning)"></i>nSS / CS# (Active Low)</span>
+              <span><i class="dot" style="background:var(--primary)"></i>SCLK (↑ 샘플링 엣지 표시)</span>
+              <span><i class="dot" style="background:var(--purple)"></i>MOSI (Master → Slave)</span>
+              <span><i class="dot" style="background:var(--success)"></i>MISO (Slave → Master)</span>
+            </div>
+          </div>
+
+          <!-- Description & Code -->
+          <div class="card">
+            <h3>버스 &amp; USI-SPI Boot ROM 내부 동작</h3>
+            <p id="stepDesc" style="margin:0 0 10px; font-size:13.5px;"></p>
+            <div class="muted" style="margin-bottom:4px; font-weight:700;">ROM Firmware 핵심 동작 (Pseudo-C)</div>
+            <pre id="stepCode"></pre>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <!-- USI Wrapper Mux Visual + Live Registers -->
+          <div class="card">
+            <h3>USI 프로토콜 멀티플렉서 (SYSREG)</h3>
+            <div class="mux-grid">
+              <div id="muxUart" class="mux-box">UART<br/><span style="font-size:10px;">0x1</span></div>
+              <div id="muxSpi" class="mux-box">SPI<br/><span style="font-size:10px;">0x2</span></div>
+              <div id="muxI2c" class="mux-box">HS-I2C<br/><span style="font-size:10px;">0x4</span></div>
+            </div>
+            <h3 style="margin-top:10px;">USI &amp; SPI 하드웨어 레지스터</h3>
+            <div id="regList"></div>
+            <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+              <div class="row between" style="font-size:12px;">
+                <span class="muted">SRAM 부트 이미지 적재</span>
+                <strong id="sramPct">0%</strong>
+              </div>
+              <div class="bar-bg"><div id="sramBar" class="bar-fill" style="width:0%"></div></div>
+            </div>
+          </div>
+
+          <!-- SPI CPOL/CPHA Mini Lab -->
+          <div class="card">
+            <h3>실습: SPI Mode (CPOL / CPHA) 비교</h3>
+            <div class="muted" style="margin-bottom:8px;">SPI NOR Flash와 Boot ROM은 표준적으로 <strong>Mode 0</strong> 또는 <strong>Mode 3</strong>을 사용합니다.</div>
+            <div class="row" style="margin-bottom:8px;">
+              <button class="btn sm lab-mode active" data-m="0">Mode 0</button>
+              <button class="btn sm lab-mode" data-m="1">Mode 1</button>
+              <button class="btn sm lab-mode" data-m="2">Mode 2</button>
+              <button class="btn sm lab-mode" data-m="3">Mode 3</button>
+            </div>
+            <div id="labExplain" style="font-size:12.5px; padding:10px; border-radius:8px; background:var(--content); border:1px solid var(--border);"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: CHEATSHEET -->
+    <div id="viewSheet" class="wrap hidden" style="padding:0;">
+      <div class="card">
+        <h2>USI + SPI ROM 부팅 핵심 레지스터 맵</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>블록</th><th>레지스터</th><th>ROM 부팅 설정 포인트</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>SYSREG</strong></td><td><code>USI_SW_CONF</code></td><td><code>0x2</code> (SPI 선택) — 반드시 <code>USI_CON[RST]=1</code> 상태에서 변경!</td></tr>
+              <tr><td><strong>USI</strong></td><td><code>USI_CON</code> (0xC4)</td><td><code>RST=1</code> → 프로토콜 설정 → <code>RST=0</code> 해제 (HWACG 비활성화 권장)</td></tr>
+              <tr><td><strong>SPI</strong></td><td><code>CH_CFG</code> (0x00)</td><td><code>CPOL/CPHA</code>(Mode 0/3), <code>MASTER/SLAVE</code>, <code>SW_RST</code>, <code>TX/RX_CH_ON</code></td></tr>
+              <tr><td><strong>SPI</strong></td><td><code>MODE_CFG</code> (0x08)</td><td>8-bit 버스/채널 폭 (`CH_WIDTH=Byte`), Polling용 FIFO Threshold 설정</td></tr>
+              <tr><td><strong>SPI</strong></td><td><code>CS_REG</code> (0x0C)</td><td><code>nSS_AUTO=0</code>(Manual CS), 트랜잭션 시작 시 <code>nSS_OUT=0</code>, 끝날 때 <code>1</code></td></tr>
+              <tr><td><strong>SPI</strong></td><td><code>FB_CLK_SEL</code></td><td>저속 ROM 부팅(1~10MHz)은 <code>0x0</code>(기본 피드백 클럭)으로 충분</td></tr>
+              <tr><td><strong>SPI</strong></td><td><code>SPI_STATUS</code></td><td><code>TX_FIFO_LVL</code>, <code>RX_FIFO_LVL</code>, <code>TX_DONE</code> 폴링 확인</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>실무 USI SPI ROM 부팅 4대 함정 &amp; 해결책</h2>
+        <ul style="margin:6px 0 0; padding-left:18px; font-size:13.5px; display:flex; flex-direction:column; gap:8px;">
+          <li><strong>함정 1 — Auto CS 사용 시 NOR Flash 읽기 끊김</strong>: <code>CS_REG</code>를 Auto 모드로 두면 폴링 중 TX FIFO가 잠깐 빌 때 <code>nSS</code>가 High로 튀어 올라가 Flash의 연속 Read 주소 카운터가 리셋됩니다. <strong>반드시 Manual CS로 처음부터 끝까지 Low를 유지</strong>하세요!</li>
+          <li><strong>함정 2 — Full-Duplex 더미 RX 바이트 미제거</strong>: Master가 <code>0x03 + 24b Addr</code>(4바이트)를 보낼 때 RX FIFO에도 쓰레기 값 4바이트가 함께 들어옵니다. 이 4바이트를 버려야 진짜 부트 헤더 첫 바이트부터 정확히 읽힙니다.</li>
+          <li><strong>함정 3 — USI 전환 순서 글리치</strong>: <code>USI_CON[RST]=0</code>인 활성 상태에서 <code>USI_SW_CONF</code>를 바꾸면 내부 상태 머신이 꼬일 수 있습니다. <strong>Reset Assert → SW_CONF=SPI → Reset Deassert</strong> 순서를 지키세요.</li>
+          <li><strong>함정 4 — 왜 0x0B(Fast Read) 대신 0x03(Normal Read)을 쓰나?</strong>: <code>0x03</code> 명령은 <strong>Dummy Cycle이 0개</strong>이고 모든 제조사 SPI NOR Flash에서 100% 동일하게 동작합니다. 저속 ROM 부팅(1~20MHz)에서는 가장 안전합니다.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = { role: "master", spiMode: 0, step: 0, playing: false, timer: null };
+
+    function getSteps() {
+      const isMaster = state.role === "master";
+      const mStr = state.spiMode === 0 ? "Mode 0 (CPOL=0, CPHA=0)" : "Mode 3 (CPOL=1, CPHA=1)";
+      const cpol = state.spiMode === 3 ? 1 : 0;
+
+      if (isMaster) {
+        return [
+          {
+            short: "1. USI→SPI 전환",
+            title: "Step 1. USI 블록 Reset & SPI 프로토콜 선택",
+            subtitle: "UART/SPI/I2C 공용 패드를 SPI 전용(SCLK/nSS/MOSI/MISO)으로 매핑",
+            cs: "nSS = HIGH (Idle)", csLow: false, clock: "SCLK OFF", fsm: "USI_MUX_CFG", sram: 0, usiSpi: true,
+            desc: "USI(Universal Serial Interface)는 하나의 하드웨어 래퍼를 UART·SPI·I2C가 공유합니다. Boot ROM은 먼저 USI_CON[RST]=1로 리셋을 건 상태에서 SYSREG의 USI_SW_CONF를 SPI(0x2)로 바꾸고, GPIO 핀먹스를 설정한 뒤 리셋을 해제합니다.",
+            code: "USI->USI_CON = USI_RESET_ASSERT;\nSYSREG->USI_SW_CONF = USI_MODE_SPI; // 0x2\nUSI->USI_OPTION = USI_HWACG_DISABLE;\nUSI->USI_CON = USI_RESET_DEASSERT;\npinmux_set_usi_spi(); // PAD0~3 -> CLK/CS/MOSI/MISO",
+            regs: { USI_SW_CONF: "0x2 (SPI 선택!)", USI_CON: "0x00 (RST 해제)", CH_CFG: "0x00 (초기화 전)", CS_REG: "nSS=1 (Idle)", FIFO_TX_RX: "0 / 0 B" },
+            segs: [{ label: "IDLE", mosi: [1,1,1,1,1,1,1,1], miso: [1,1,1,1,1,1,1,1], idle: true, tag: "USI Mux -> SPI 완료" }]
+          },
+          {
+            short: "2. SPI 초기화",
+            title: `Step 2. 저속 클럭 분주 & ${mStr} 설정`,
+            subtitle: "Master 모드 · 8-bit 폭 · Manual CS 모드 활성화",
+            cs: "nSS = HIGH", csLow: false, clock: `Low Speed ~5MHz (CPOL=${cpol})`, fsm: "SPI_CH_INIT", sram: 0, usiSpi: true,
+            desc: `SPI 채널을 소프트 리셋(CH_RST)한 뒤, 안전 저속 클럭(예: 4~10MHz)과 ${mStr}, 8-bit Byte 단위를 설정합니다. 특히 트랜잭션 중간에 CS가 튀지 않도록 CS_REG를 Manual 모드로 두고 TX/RX 채널을 켭니다.`,
+            code: `SPI->CH_CFG = SPI_CH_RST;\nSPI->CH_CFG = SPI_MASTER | ${state.spiMode === 0 ? "CPOL_0 | CPHA_0" : "CPOL_1 | CPHA_1"};\nSPI->MODE_CFG = CH_WIDTH_8BIT | BUS_WIDTH_8BIT;\nSPI->CS_REG = CS_MANUAL | NSS_INACTIVE_HIGH;\nSPI->CH_CFG |= (TX_CH_ON | RX_CH_ON);`,
+            regs: { USI_SW_CONF: "0x2 (SPI)", CH_CFG: `MASTER | M${state.spiMode} | ON`, MODE_CFG: "8-bit Byte", CS_REG: "MANUAL (nSS=1)", FIFO_TX_RX: "0 / 0 B" },
+            segs: [{ label: "CH_ON", mosi: [1,1,1,1,1,1,1,1], miso: [1,1,1,1,1,1,1,1], idle: true, tag: `SCLK Idle=${cpol}` }]
+          },
+          {
+            short: "3. 0x03 Read 명령",
+            title: "Step 3. Manual CS Low → NOR Flash 0x03 Read 명령 전송",
+            subtitle: "표준 저속 Read(0x03)는 Dummy Cycle 0개 · 모든 Flash 100% 호환",
+            cs: "nSS = LOW (Active)", csLow: true, clock: "SCLK 5MHz", fsm: "SEND_CMD_03", sram: 0, usiSpi: true,
+            desc: "CS_REG의 nSS_OUT을 0(Low)으로 내려 외부 SPI NOR Flash를 선택하고, MOSI로 0x03(Read Data) 명령을 내보냅니다. 이때 전이중(Full-Duplex) 특성상 MISO로 들어오는 1바이트 더미 값은 읽어서 버립니다.",
+            code: "SPI->CS_REG &= ~NSS_OUT_HIGH; // nSS = 0 (Assert)\nspi_xfer_byte(0x03); // Read Data Opcode (더미 RX 폐기)",
+            regs: { USI_SW_CONF: "0x2 (SPI)", CH_CFG: `MASTER | M${state.spiMode} | ON`, CS_REG: "MANUAL (nSS=0!)", TX_DATA: "0x03 (READ)", RX_DATA: "0xFF (Dummy 폐기)" },
+            segs: [
+              { label: "CS↓", mosi: [0,0], miso: [1,1], csDrop: true, tag: "nSS Low" },
+              { label: "CMD 0x03", mosi: [0,0,0,0,0,0,1,1], miso: [1,1,1,1,1,1,1,1], tag: "MOSI: Read Opcode" }
+            ]
+          },
+          {
+            short: "4. 24-bit 주소",
+            title: "Step 4. 24-bit 시작 주소 (0x000000) 연속 전송",
+            subtitle: "nSS Low 유지 상태에서 A[23:16], A[15:8], A[7:0] 3바이트 전송",
+            cs: "nSS = LOW (유지!)", csLow: true, clock: "SCLK 5MHz", fsm: "SEND_ADDR24", sram: 0, usiSpi: true,
+            desc: "nSS를 절대 High로 올리지 않고 그대로 유지한 채 24비트 Flash 오프셋(보통 0x000000)을 3바이트 연속 전송합니다. 0x03 명령은 Dummy Cycle이 없으므로 마지막 주소 비트 직후부터 Flash가 즉시 데이터를 내보낼 준비를 마칩니다.",
+            code: "spi_xfer_byte(0x00); // Addr[23:16]\nspi_xfer_byte(0x00); // Addr[15:8]\nspi_xfer_byte(0x00); // Addr[7:0] -> 직후부터 MISO 유효 데이터!",
+            regs: { USI_SW_CONF: "0x2 (SPI)", CH_CFG: `MASTER | M${state.spiMode} | ON`, CS_REG: "MANUAL (nSS=0!)", TX_DATA: "0x00_00_00", RX_DATA: "Dummy Drain 완료" },
+            segs: [
+              { label: "Addr[23:16]", mosi: [0,0,0,0,0,0,0,0], miso: [1,1,1,1,1,1,1,1], tag: "0x00" },
+              { label: "Addr[7:0]", mosi: [0,0,0,0,0,0,0,0], miso: [1,1,1,1,1,1,1,1], tag: "0x00 (0 Dummy)" }
+            ]
+          },
+          {
+            short: "5. 데이터 스트리밍",
+            title: "Step 5. MISO로 Boot Header & BL1 이미지 연속 수신",
+            subtitle: "Master가 더미(0xFF) 클럭을 밀어주면 MISO로 부트 코드가 쏟아져 들어옴",
+            cs: "nSS = LOW (스트리밍)", csLow: true, clock: "SCLK 5MHz", fsm: "STREAM_TO_SRAM", sram: 80, usiSpi: true,
+            desc: "SPI에서는 항상 Master가 SCLK를 만들어야 Slave(Flash)가 데이터를 내보냅니다. 따라서 Boot ROM은 TX_DATA에 더미(0xFF)를 계속 써 넣어 클럭을 발생시키고, MISO로 들어오는 부트 헤더(크기·CRC)와 BL1 코드를 읽어 SRAM에 차곡차곡 적재합니다.",
+            code: "spi_read_buf(&hdr, sizeof(hdr)); // 0xFF 송신 -> MISO 수신\nfor (uint32_t i = 0; i < hdr.size; i++) {\n    sram_dst[i] = spi_xfer_byte(0xFF);\n}",
+            regs: { USI_SW_CONF: "0x2 (SPI)", CH_CFG: `MASTER | M${state.spiMode} | ON`, CS_REG: "MANUAL (nSS=0!)", TX_DATA: "0xFF (Clock Gen)", RX_DATA: "0x53 ('S') -> SRAM" },
+            segs: [
+              { label: "RX 0x53('S')", mosi: [1,1,1,1,1,1,1,1], miso: [0,1,0,1,0,0,1,1], tag: "MISO: Magic[0]" },
+              { label: "RX 0x50('P')", mosi: [1,1,1,1,1,1,1,1], miso: [0,1,0,1,0,0,0,0], tag: "MISO: Magic[1]" }
+            ]
+          },
+          {
+            short: "6. CS 해제 & 점프",
+            title: "Step 6. Manual CS High 해제 → CRC 검증 → SRAM 점프!",
+            subtitle: "Flash 트랜잭션 종료 및 USI/SPI 채널 정리 후 BL1 실행",
+            cs: "nSS = HIGH (종료)", csLow: false, clock: "USI SPI OFF", fsm: "JUMP_BL1", sram: 100, usiSpi: true,
+            desc: "원하는 바이트 수만큼 모두 읽었으면 nSS_OUT을 1(High)로 올려 NOR Flash를 대기 상태로 되돌립니다. SRAM에 적재된 이미지의 CRC32(또는 서명)를 검증한 뒤 SPI 채널을 끄고 BL1 Entry로 점프합니다.",
+            code: "SPI->CS_REG |= NSS_OUT_HIGH; // nSS = 1 (Deassert)\nSPI->CH_CFG = 0; // SPI 비활성화\nif (verify_crc32_or_sig(sram_dst, hdr.size) == OK)\n    ((void(*)(void))hdr.entry_addr)();",
+            regs: { USI_SW_CONF: "0x2 (SPI)", CH_CFG: "0x00 (CLEAN)", CS_REG: "MANUAL (nSS=1)", TX_DATA: "-", RX_DATA: "CRC32 / 서명 OK!" },
+            segs: [
+              { label: "Last Byte", mosi: [1,1,1,1], miso: [1,0,1,0], tag: "EOF" },
+              { label: "CS↑ & JUMP", mosi: [1,1,1,1], miso: [1,1,1,1], idle: true, tag: "nSS High -> BL1 실행!" }
+            ]
+          }
+        ];
+      } else {
+        // SLAVE BOOT (External Host AP -> Chip Boot ROM as USI-SPI Slave)
+        return [
+          {
+            short: "1. USI→SPI 전환",
+            title: "Step 1. USI 블록 Reset & SPI Slave 핀 매핑",
+            subtitle: "외부 Host AP로부터 펌웨어를 다운로드받기 위한 USI SPI 전환",
+            cs: "nSS = HIGH (외부 입력)", csLow: false, clock: "외부 SCLK 대기", fsm: "USI_MUX_CFG", sram: 0, usiSpi: true,
+            desc: "컴패니언 칩/모뎀/서브 MCU의 Boot ROM이 외부 Host AP로부터 이미지를 받는 Slave Boot 구조입니다. 동일하게 USI_CON 리셋 상태에서 USI_SW_CONF=0x2(SPI)를 선택합니다.",
+            code: "USI->USI_CON = USI_RESET_ASSERT;\nSYSREG->USI_SW_CONF = USI_MODE_SPI;\nUSI->USI_CON = USI_RESET_DEASSERT;\npinmux_set_usi_spi_slave();",
+            regs: { USI_SW_CONF: "0x2 (SPI 선택!)", USI_CON: "0x00 (활성)", CH_CFG: "0x00", CS_REG: "EXT nSS=1", FIFO_TX_RX: "0 / 0 B" },
+            segs: [{ label: "WAIT_HOST", mosi: [1,1,1,1,1,1,1,1], miso: [1,1,1,1,1,1,1,1], idle: true, tag: "외부 Host 연결 대기" }]
+          },
+          {
+            short: "2. Slave 대기",
+            title: `Step 2. SPI Slave 모드 & READY(0xA5) 프리로드`,
+            subtitle: `${mStr} 설정 후 TX FIFO에 READY 바이트를 미리 적재`,
+            cs: "nSS = HIGH", csLow: false, clock: `EXT SCLK (CPOL=${cpol})`, fsm: "SLAVE_READY", sram: 0, usiSpi: true,
+            desc: "Slave는 스스로 클럭을 만들 수 없으므로, Host가 첫 바이트를 클럭할 때 즉시 MISO로 응답이 나가도록 SPI_TX_DATA에 READY 매직값(0xA5)을 미리 넣어두고 대기합니다.",
+            code: `SPI->CH_CFG = SPI_SLAVE | ${state.spiMode === 0 ? "CPOL_0 | CPHA_0" : "CPOL_1 | CPHA_1"};\nSPI->MODE_CFG = CH_WIDTH_8BIT;\nSPI->CH_CFG |= (TX_CH_ON | RX_CH_ON);\nSPI->TX_DATA = 0xA5; // Host 폴링 대비 READY 프리로드`,
+            regs: { USI_SW_CONF: "0x2 (SPI)", CH_CFG: `SLAVE | M${state.spiMode} | ON`, CS_REG: "EXT nSS 입력", TX_DATA: "0xA5 (Preloaded)", RX_DATA: "대기 중" },
+            segs: [{ label: "PRELOAD 0xA5", mosi: [1,1,1,1,1,1,1,1], miso: [1,0,1,0,0,1,0,1], idle: true, tag: "TX FIFO = 0xA5 대기" }]
+          },
+          {
+            short: "3. 핸드셰이크",
+            title: "Step 3. Host nSS Low → 전이중 동시 핸드셰이크",
+            subtitle: "MOSI로 Boot Header 시작 바이트 수신 + MISO로 0xA5(READY) 동시 출력",
+            cs: "nSS = LOW (Host 구동)", csLow: true, clock: "EXT SCLK", fsm: "HANDSHAKE", sram: 5, usiSpi: true,
+            desc: "외부 Host가 nSS를 Low로 내리고 클럭을 인가하면, MOSI로는 부트 명령/헤더가 들어오고 동시에 MISO로는 미리 넣어둔 0xA5(ROM Ready)가 Host로 빠져나갑니다.",
+            code: "while (rx_fifo_empty()) { check_timeout(); }\nuint8_t cmd = SPI->RX_DATA; // Host 명령 수신",
+            regs: { USI_SW_CONF: "0x2 (SPI)", CH_CFG: `SLAVE | M${state.spiMode} | ON`, CS_REG: "EXT nSS=0!", TX_DATA: "0xA5 송출됨", RX_DATA: "0x42 ('B') 수신" },
+            segs: [
+              { label: "CS↓", mosi: [0,0], miso: [1,1], csDrop: true, tag: "Host CS Low" },
+              { label: "Full-Duplex", mosi: [0,1,0,0,0,0,1,0], miso: [1,0,1,0,0,1,0,1], tag: "MOSI:0x42 / MISO:0xA5" }
+            ]
+          },
+          {
+            short: "4. 청크 다운로드",
+            title: "Step 4. RX FIFO 폴링/DMA로 부트 이미지 적재",
+            subtitle: "64B 하드웨어 FIFO 오버플로우 방지를 위해 청크 간 ACK 동기화",
+            cs: "nSS = LOW", csLow: true, clock: "EXT SCLK", fsm: "RECV_PAYLOAD", sram: 85, usiSpi: true,
+            desc: "Host가 청크 단위로 데이터를 밀어 넣으면 Boot ROM은 SPI_STATUS의 RX_FIFO_LVL을 확인해 SRAM으로 빠르게 복사하고, 청크 CRC가 맞으면 다음 TX_DATA에 ACK(0x06)를 적재합니다.",
+            code: "for (uint32_t i = 0; i < chunk_len; i++) {\n    while ((SPI->STATUS & RX_LVL_MASK) == 0) {}\n    *sram_ptr++ = (uint8_t)SPI->RX_DATA;\n}\nSPI->TX_DATA = ACK_0x06;",
+            regs: { USI_SW_CONF: "0x2 (SPI)", CH_CFG: `SLAVE | M${state.spiMode} | ON`, CS_REG: "EXT nSS=0", TX_DATA: "0x06 (ACK)", RX_DATA: "SRAM 적재 중" },
+            segs: [
+              { label: "Payload[n]", mosi: [1,1,0,0,1,0,1,0], miso: [0,0,0,0,0,1,1,0], tag: "MOSI:Data / MISO:ACK" },
+              { label: "Payload[n+1]", mosi: [0,1,0,1,1,1,0,0], miso: [0,0,0,0,0,0,0,0], tag: "SRAM 저장" }
+            ]
+          },
+          {
+            short: "5. 검증 & 점프",
+            title: "Step 5. CRC/서명 검증 → SPI 정리 → SRAM 점프!",
+            subtitle: "Host에게 최종 BOOT_OK 응답 후 수신된 BL1 실행",
+            cs: "nSS = HIGH", csLow: false, clock: "SPI OFF", fsm: "JUMP_BL1", sram: 100, usiSpi: true,
+            desc: "전체 이미지 수신 및 무결성 검증이 끝나면 SPI 채널을 리셋·비활성화하고 SRAM Entry Address로 점프해 부팅을 마칩니다.",
+            code: "if (verify_image(load_addr, img_size) == OK) {\n    SPI->CH_CFG = SPI_CH_RST;\n    ((void(*)(void))entry_addr)();\n}",
+            regs: { USI_SW_CONF: "0x2 (SPI)", CH_CFG: "0x00 (CLEAN)", CS_REG: "EXT nSS=1", TX_DATA: "-", RX_DATA: "검증 완료!" },
+            segs: [{ label: "BOOT OK -> JUMP", mosi: [1,1,1,1,1,1,1,1], miso: [1,1,1,1,1,1,1,1], idle: true, tag: "0x02020000 점프!" }]
+          }
+        ];
+      }
+    }
+
+    function cv(name) { return getComputedStyle(document.body).getPropertyValue(name).trim(); }
+
+    function drawWave(stepObj) {
+      const canvas = document.getElementById("waveCanvas");
+      const ctx = canvas.getContext("2d");
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const cText = cv("--fg"), cMuted = cv("--muted"), cBorder = cv("--border");
+      const cCs = cv("--warning"), cClk = cv("--primary"), cMosi = cv("--purple"), cMiso = cv("--success");
+      const cpol = state.spiMode === 3 ? 1 : 0;
+
+      // Track labels (4-wire: nSS, SCLK, MOSI, MISO)
+      const tracks = [
+        { name: "nSS", yHi: 38, yLo: 64, col: cCs },
+        { name: "SCLK", yHi: 92, yLo: 122, col: cClk },
+        { name: "MOSI", yHi: 150, yLo: 180, col: cMosi },
+        { name: "MISO", yHi: 208, yLo: 238, col: cMiso }
+      ];
+      ctx.font = "bold 12px monospace";
+      tracks.forEach(t => {
+        ctx.fillStyle = t.col;
+        ctx.fillText(t.name, 8, (t.yHi + t.yLo) / 2 + 4);
+        ctx.strokeStyle = cBorder; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(52, t.yHi); ctx.lineTo(W - 10, t.yHi); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(52, t.yLo); ctx.lineTo(W - 10, t.yLo); ctx.stroke();
+        ctx.setLineDash([]);
+      });
+
+      const flat = [];
+      stepObj.segs.forEach(seg => {
+        for (let i = 0; i < seg.mosi.length; i++) {
+          flat.push({
+            mosi: seg.mosi[i], miso: seg.miso[i],
+            idle: !!seg.idle, csDrop: !!seg.csDrop,
+            csBit: stepObj.csLow ? (seg.csDrop && i === 0 ? 1 : 0) : 1,
+            segLabel: i === 0 ? seg.label : null,
+            segTag: i === 0 ? seg.tag : null,
+            segLen: seg.mosi.length
+          });
+        }
+      });
+
+      const startX = 56;
+      const bitW = Math.min(36, Math.max(20, (W - startX - 14) / Math.max(1, flat.length)));
+
+      let curX = startX;
+      flat.forEach((it, idx) => {
+        const x1 = curX, x2 = x1 + bitW;
+        if (it.segLabel) {
+          const gw = it.segLen * bitW;
+          ctx.strokeStyle = cClk; ctx.lineWidth = 1.2;
+          ctx.strokeRect(x1 + 1, 6, Math.max(24, gw - 2), 18);
+          ctx.fillStyle = cText; ctx.font = "bold 11px monospace"; ctx.textAlign = "center";
+          ctx.fillText(it.segLabel, x1 + gw / 2, 19);
+          if (it.segTag) {
+            ctx.fillStyle = cMuted; ctx.font = "11px sans-serif";
+            ctx.fillText(it.segTag, x1 + gw / 2, 260);
+          }
+          ctx.textAlign = "left";
+        }
+
+        // 1) nSS
+        const prevCs = idx > 0 ? flat[idx - 1].csBit : 1;
+        const yCsPrev = prevCs ? 38 : 64;
+        const yCs = it.csBit ? 38 : 64;
+        ctx.strokeStyle = cCs; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(x1, yCsPrev); ctx.lineTo(x1, yCs); ctx.lineTo(x2, yCs); ctx.stroke();
+
+        // 2) SCLK (Mode 0: idle Low -> rise at mid -> fall at end; Mode 3: idle High -> fall at start -> rise at mid!)
+        const yClkIdle = cpol ? 92 : 122;
+        ctx.strokeStyle = cClk; ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        if (it.idle || it.csDrop) {
+          ctx.moveTo(x1, yClkIdle); ctx.lineTo(x2, yClkIdle);
+          ctx.stroke();
+        } else {
+          const mid = x1 + bitW * 0.5;
+          if (cpol === 0) {
+            // Mode 0: Low -> Rising Edge at mid (sample!) -> Low at x2
+            ctx.moveTo(x1, 122); ctx.lineTo(mid, 122); ctx.lineTo(mid, 92); ctx.lineTo(x2 - 2, 92); ctx.lineTo(x2 - 2, 122); ctx.lineTo(x2, 122);
+          } else {
+            // Mode 3: High -> Fall early -> Rising Edge at mid (sample!) -> High
+            const q1 = x1 + 3;
+            ctx.moveTo(x1, 92); ctx.lineTo(q1, 92); ctx.lineTo(q1, 122); ctx.lineTo(mid, 122); ctx.lineTo(mid, 92); ctx.lineTo(x2, 92);
+          }
+          ctx.stroke();
+          // Draw tiny rising-edge sample arrow at mid
+          ctx.fillStyle = cClk;
+          ctx.beginPath(); ctx.moveTo(mid, 95); ctx.lineTo(mid - 3, 102); ctx.lineTo(mid + 3, 102); ctx.closePath(); ctx.fill();
+        }
+
+        // 3) MOSI
+        const prevMosi = idx > 0 ? flat[idx - 1].mosi : 1;
+        const yMosiPrev = prevMosi ? 150 : 180, yMosi = it.mosi ? 150 : 180;
+        ctx.strokeStyle = cMosi; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(x1, yMosiPrev); ctx.lineTo(x1, yMosi); ctx.lineTo(x2, yMosi); ctx.stroke();
+        if (!it.idle && !it.csDrop) {
+          ctx.fillStyle = cText; ctx.font = "bold 10px monospace"; ctx.textAlign = "center";
+          ctx.fillText(String(it.mosi), x1 + bitW / 2, 169);
+        }
+
+        // 4) MISO
+        const prevMiso = idx > 0 ? flat[idx - 1].miso : 1;
+        const yMisoPrev = prevMiso ? 208 : 238, yMiso = it.miso ? 208 : 238;
+        ctx.strokeStyle = cMiso; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(x1, yMisoPrev); ctx.lineTo(x1, yMiso); ctx.lineTo(x2, yMiso); ctx.stroke();
+        if (!it.idle && !it.csDrop) {
+          ctx.fillStyle = cText; ctx.font = "bold 10px monospace"; ctx.textAlign = "center";
+          ctx.fillText(String(it.miso), x1 + bitW / 2, 227);
+        }
+        ctx.textAlign = "left";
+        curX = x2;
+      });
+    }
+
+    function renderUI() {
+      const steps = getSteps();
+      if (state.step >= steps.length) state.step = 0;
+      const cur = steps[state.step];
+
+      document.getElementById("roleMaster").className = "btn sm" + (state.role === "master" ? " active" : "");
+      document.getElementById("roleSlave").className = "btn sm" + (state.role === "slave" ? " active" : "");
+      document.getElementById("mode0Btn").className = "btn sm" + (state.spiMode === 0 ? " active" : "");
+      document.getElementById("mode3Btn").className = "btn sm" + (state.spiMode === 3 ? " active" : "");
+
+      const strip = document.getElementById("stepStrip");
+      strip.innerHTML = "";
+      steps.forEach((s, i) => {
+        const b = document.createElement("button");
+        b.className = "btn sm" + (i === state.step ? " active" : "");
+        b.textContent = s.short;
+        b.onclick = () => { stopPlay(); state.step = i; renderUI(); };
+        strip.appendChild(b);
+      });
+
+      document.getElementById("stepTitle").textContent = cur.title;
+      document.getElementById("stepSubtitle").textContent = cur.subtitle;
+      document.getElementById("stepDesc").textContent = cur.desc;
+      document.getElementById("stepCode").textContent = cur.code;
+      document.getElementById("clockBadge").textContent = cur.clock;
+      document.getElementById("fsmBadge").textContent = cur.fsm;
+
+      const cb = document.getElementById("csBadge");
+      cb.textContent = cur.cs;
+      cb.style.background = cur.csLow ? "var(--warning)" : "var(--content)";
+      cb.style.color = cur.csLow ? "#0f172a" : "var(--fg)";
+
+      document.getElementById("muxSpi").className = "mux-box" + (cur.usiSpi ? " on" : "");
+
+      const regList = document.getElementById("regList");
+      regList.innerHTML = "";
+      Object.entries(cur.regs).forEach(([k, v]) => {
+        const hi = v.includes("!") || v.includes("OK");
+        const div = document.createElement("div");
+        div.className = "reg-row";
+        div.innerHTML = `<span class="muted">${k}</span><span style="${hi ? 'color:var(--success);font-weight:700;' : ''}">${v}</span>`;
+        regList.appendChild(div);
+      });
+
+      document.getElementById("sramPct").textContent = cur.sram + "%";
+      document.getElementById("sramBar").style.width = cur.sram + "%";
+      document.getElementById("btnPlay").textContent = state.playing ? "⏸ 일시정지" : "▶ 자동 재생";
+      drawWave(cur);
+    }
+
+    const MODE_INFO = {
+      0: "<strong>Mode 0 (CPOL=0, CPHA=0)</strong> — <strong>ROM 부팅 표준 1순위!</strong><br/>SCLK 유휴 상태가 <code>Low(0)</code>이며, 첫 번째 엣지(<strong>상승 엣지 ↑</strong>)에서 데이터를 샘플링합니다. 거의 모든 SPI NOR Flash 기본 모드입니다.",
+      1: "<strong>Mode 1 (CPOL=0, CPHA=1)</strong><br/>SCLK 유휴 상태가 <code>Low(0)</code>이며, 첫 상승 엣지에서 데이터를 내보내고 두 번째 엣지(<strong>하강 엣지 ↓</strong>)에서 샘플링합니다. (일반 NOR Flash 부팅에선 드묾)",
+      2: "<strong>Mode 2 (CPOL=1, CPHA=0)</strong><br/>SCLK 유휴 상태가 <code>High(1)</code>이며, 첫 번째 엣지(<strong>하강 엣지 ↓</strong>)에서 샘플링합니다.",
+      3: "<strong>Mode 3 (CPOL=1, CPHA=1)</strong> — <strong>ROM 부팅 표준 2순위!</strong><br/>SCLK 유휴 상태가 <code>High(1)</code>이며, 하강 엣지에서 시프트하고 두 번째 엣지(<strong>상승 엣지 ↑</strong>)에서 샘플링합니다. Mode 0과 함께 SPI NOR Flash가 공통 지원합니다."
+    };
+
+    function setLabMode(m) {
+      document.querySelectorAll(".lab-mode").forEach(b => b.classList.toggle("active", Number(b.dataset.m) === m));
+      document.getElementById("labExplain").innerHTML = MODE_INFO[m];
+      if (m === 0 || m === 3) { state.spiMode = m; renderUI(); }
+    }
+
+    function stopPlay() { state.playing = false; if (state.timer) { clearInterval(state.timer); state.timer = null; } }
+    document.getElementById("btnPrev").onclick = () => { stopPlay(); state.step = Math.max(0, state.step - 1); renderUI(); };
+    document.getElementById("btnNext").onclick = () => { stopPlay(); state.step = Math.min(getSteps().length - 1, state.step + 1); renderUI(); };
+    document.getElementById("btnReset").onclick = () => { stopPlay(); state.step = 0; renderUI(); };
+    document.getElementById("btnPlay").onclick = () => {
+      if (state.playing) { stopPlay(); renderUI(); return; }
+      state.playing = true; renderUI();
+      state.timer = setInterval(() => {
+        if (state.step < getSteps().length - 1) { state.step++; renderUI(); }
+        else { stopPlay(); renderUI(); }
+      }, 2800);
+    };
+    document.getElementById("roleMaster").onclick = () => { stopPlay(); state.role = "master"; state.step = 0; renderUI(); };
+    document.getElementById("roleSlave").onclick = () => { stopPlay(); state.role = "slave"; state.step = 0; renderUI(); };
+    document.getElementById("mode0Btn").onclick = () => { stopPlay(); setLabMode(0); };
+    document.getElementById("mode3Btn").onclick = () => { stopPlay(); setLabMode(3); };
+    document.querySelectorAll(".lab-mode").forEach(b => b.onclick = () => setLabMode(Number(b.dataset.m)));
+
+    document.getElementById("themeBtn").onclick = () => {
+      const isLight = document.body.classList.toggle("light");
+      document.getElementById("themeBtn").textContent = isLight ? "🌙 다크" : "☀️ 라이트";
+      renderUI();
+    };
+    document.getElementById("tabSim").onclick = () => {
+      document.getElementById("viewSim").classList.remove("hidden");
+      document.getElementById("viewSheet").classList.add("hidden");
+      document.getElementById("tabSim").classList.add("active");
+      document.getElementById("tabSheet").classList.remove("active");
+      renderUI();
+    };
+    document.getElementById("tabSheet").onclick = () => {
+      document.getElementById("viewSim").classList.add("hidden");
+      document.getElementById("viewSheet").classList.remove("hidden");
+      document.getElementById("tabSheet").classList.add("active");
+      document.getElementById("tabSim").classList.remove("active");
+    };
+
+    setLabMode(0);
+    renderUI();
+  </script>
+</body>
+</html>

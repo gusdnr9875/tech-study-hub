@@ -20,13 +20,14 @@
     .card {
       display: block; text-decoration: none; color: inherit;
       background: #1e293b; border: 1px solid #334155; border-radius: 14px;
-      padding: 16px; margin-bottom: 12px; transition: border-color 0.2s;
+      padding: 16px; margin-bottom: 12px; transition: border-color 0.2s, transform 0.15s;
     }
-    .card:hover { border-color: #38bdf8; }
+    .card:hover { border-color: #38bdf8; transform: translateY(-1px); }
     .tag {
       display: inline-block; padding: 2px 8px; border-radius: 999px;
       background: #0ea5e9; color: #0f172a; font-size: 11px; font-weight: 700; margin-bottom: 6px;
     }
+    .tag.spi { background: #34d399; }
     .title { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
     .desc { font-size: 13px; color: #94a3b8; line-height: 1.5; }
   </style>
@@ -38,8 +39,14 @@
 
     <a class="card" href="./i3c-rom-boot.html">
       <span class="tag">MIPI I3C · ROM BOOT</span>
-      <div class="title">MIPI I3C 저속(SDR) ROM 부팅 시뮬레이터 &amp; CCC 치트시트</div>
+      <div class="title">1. MIPI I3C 저속(SDR) ROM 부팅 시뮬레이터 &amp; CCC 치트시트</div>
       <div class="desc">Target/Controller 전환 · ENTDAA vs SETDASA · 실시간 SCL/SDA 파형(Open-Drain RC 곡선 vs Push-Pull) · T-bit 패리티 계산기</div>
+    </a>
+
+    <a class="card" href="./usi-spi-rom-boot.html">
+      <span class="tag spi">USI · 4-WIRE SPI BOOT</span>
+      <div class="title">2. USI 기반 SPI 저속 ROM 부팅 시뮬레이터 &amp; 레지스터 요약</div>
+      <div class="desc">USI 멀티플렉서(UART/SPI/I2C) 전환 순서 · Master(NOR Flash 0x03 Read) vs Slave Boot · Mode 0/3 실시간 4선(nSS/SCLK/MOSI/MISO) 파형 · Manual CS 함정</div>
     </a>
   </div>
 </body>

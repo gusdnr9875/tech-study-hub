@@ -77,6 +77,9 @@
       font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
     }
     .btn.primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
     .btn.active { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
@@ -183,7 +186,10 @@
     <div class="card">
       <div class="row between">
         <div>
-          <span class="badge">OFFLINE MOBILE LAB</span>
+          <div class="row" style="margin-bottom:4px;">
+            <a href="./index.html" class="btn sm">← 허브 목록</a>
+            <span class="badge">OFFLINE MOBILE LAB</span>
+          </div>
           <h1>MIPI I3C 저속(SDR) ROM 부팅 시뮬레이터</h1>
           <div class="muted">단일 HTML 파일 · 오프라인 동작 · 좌우 스크롤 파형 지원</div>
         </div>
