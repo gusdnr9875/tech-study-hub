@@ -380,42 +380,34 @@
         </div>
       </div>
 
-      <!-- 2. Two Packet Variants based on HW RX FIFO Depth -->
+      <!-- 2. Confirmed Hardware Architecture: Basic I3C Target IP + Exact 64B RX FIFO -->
       <div class="card">
-        <h2>2. 하드웨어 RX FIFO 크기에 맞춘 2가지 패킷 구조 선택</h2>
-        <p class="muted" style="margin:0 0 10px;">칩 내부 RX FIFO 깊이가 <strong>딱 64B(16×32-bit words)</strong>인지, <strong>128B 이상</strong>인지에 따라 둘 중 하나를 고르면 됩니다.</p>
+        <h2>2. 확정 아키텍처: 기본 I3C Target IP + 딱 64B(16 Words) RX FIFO</h2>
+        <div class="callout ok" style="margin-bottom:10px;">
+          <strong>확정 스펙 요약:</strong> ① 기본 I3C Target IP 사용 (OCP 전용 HW 없음) · ② <strong>RX FIFO = 정확히 64 Bytes (16 × 32-bit words)</strong> · ③ 전체 이미지 <strong>CRC32(또는 SHA) 무결성 검증 후 즉시 BL1 점프</strong>
+        </div>
+
+        <h3>기본 I3C Target IP (예: DW_mipi_i3c 계열) 내부 큐 &amp; 64B FIFO 동작 원리</h3>
+        <p style="font-size:13px; margin:0 0 10px;">OCP 하드웨어가 없는 기본 I3C Target IP는 바이트마다 CPU가 개입하지 않고, <strong>한 번의 Private Write가 끝나 STOP(또는 ReSTART)이 찍히는 순간</strong> <code>RESPONSE_QUEUE_PORT</code>에 결과 디스크립터 1개를 올립니다.</p>
 
         <div class="grid-equal">
-          <!-- Option A -->
           <div style="padding:12px; border-radius:12px; background:var(--content); border:2px solid var(--warning);">
-            <div class="row between">
-              <strong style="color:var(--warning);">방식 A: 순수 64B 고정 프레임 (RX FIFO = 딱 64B일 때)</strong>
-              <span class="pill" style="background:var(--warning); color:#0f172a;">64B 정렬 최고</span>
-            </div>
-            <p style="font-size:12.5px; margin:6px 0;">한 번의 Write를 <strong>절대 64B를 넘기지 않는</strong> 방식입니다. 데이터 청크를 무조건 64B(16 Words)로 고정(마지막 청크는 0x00 패딩)하면 32-bit FIFO 레지스터를 딱 16번만 읽으면 끝나 바이트 정렬 버그가 0%가 됩니다.</p>
-            <div class="pkt-bar">
-              <div class="pkt-seg" style="border-color:var(--primary);"><strong>1. 제어 패킷 (20B)</strong><br/>[0x10 'HDR'][Load 4B][Size 4B][Entry 4B][CRC32 4B]</div>
-              <div class="pkt-seg" style="border-color:var(--warning);"><strong>2. 데이터 패킷 (딱 64B)</strong><br/>[순수 BL1 데이터 64 Bytes (16×uint32)]</div>
-              <div class="pkt-seg" style="border-color:var(--success);"><strong>3. 상태 응답 (4B Read)</strong><br/>[0xA5][State][Err/CRC8][NextSeq]</div>
-            </div>
-            <div class="muted" style="font-size:12px;">※ 데이터 패킷 첫 바이트가 0x10과 겹쳐도 ROM이 <code>ST_READY_DATA</code> 상태일 때는 <strong>길이 == 64B이면 무조건 데이터 청크</strong>로 처리합니다! (제어 명령은 4B 또는 20B 고정으로 길이 구분)</div>
+            <strong style="color:var(--warning);">① 왜 "순수 64B 데이터 패킷"이 최적일까?</strong>
+            <ul style="margin:6px 0 0; padding-left:18px; font-size:12.5px; display:flex; flex-direction:column; gap:4px;">
+              <li>RX FIFO 전체 크기가 <strong>딱 64B</strong>이므로, 64B 데이터에 헤더(4B)를 붙이면 68B가 되어 <strong>즉시 RX Overflow</strong>가 납니다!</li>
+              <li>따라서 제어 패킷(<code>20B 헤더</code>, <code>8B 명령</code>)과 <strong>데이터 패킷(순수 64B = <code>RX_DATA_PORT</code> 32-bit 레지스터 딱 16번 읽기)</strong>을 길이(<code>data_len</code>)로 분리하는 것이 정답입니다.</li>
+              <li>32-bit 워드 정렬이 깨지지 않아 ROM의 바이트 시프트/패킹 버그가 0%가 됩니다.</li>
+            </ul>
           </div>
 
-          <!-- Option B -->
           <div style="padding:12px; border-radius:12px; background:var(--content); border:2px solid var(--primary);">
-            <div class="row between">
-              <strong style="color:var(--primary);">방식 B: 헤더 통합 70B 프레임 (RX FIFO ≥ 128B일 때)</strong>
-              <span class="pill" style="background:var(--primary); color:var(--primary-fg);">명시적 CRC16</span>
+            <strong style="color:var(--primary);">② 하드웨어 레지스터 4단계 폴링 흐름</strong>
+            <div style="font-size:12.5px; margin-top:6px; display:flex; flex-direction:column; gap:5px;">
+              <div><code>1. QUEUE_STATUS_LEVEL</code> 폴링 → <code>RESP_BUF_BLR &gt; 0</code> 대기</div>
+              <div><code>2. RESPONSE_QUEUE_PORT</code> 1워드 Pop →<br/>&nbsp;&nbsp;&nbsp;• <code>data_len = resp &amp; 0xFFFF</code> (20 / 64 / 8)<br/>&nbsp;&nbsp;&nbsp;• <code>err_sts = (resp &gt;&gt; 28) &amp; 0xF</code> (<code>0</code>=정상, <code>2</code>=T-bit 패리티 에러, <code>6</code>=Overflow)</div>
+              <div><code>3. RX_DATA_PORT</code>에서 <code>(data_len + 3) / 4</code> 워드 읽기 (64B면 딱 16워드!)</div>
+              <div><code>4. RESET_CTRL[TX_FIFO_RST]=1</code>로 구버전 상태 비운 뒤 → <code>TX_DATA_PORT</code>에 새 4B Status 적재 (+ 필요 시 TX Cmd Queue 등록)</div>
             </div>
-            <p style="font-size:12.5px; margin:6px 0;">RX FIFO가 128B 이상이거나 CPU가 저속(예: 400kHz~1MHz) 클럭에서 실시간으로 FIFO를 비울 수 있다면, <strong>64B 페이로드 앞뒤에 6B(헤더 4B + CRC16 2B)</strong>를 붙인 70B 패킷이 가장 직관적입니다.</p>
-            <div class="pkt-bar">
-              <div class="pkt-seg" style="border-color:var(--primary);"><strong>Op</strong><br/>0x20 (1B)</div>
-              <div class="pkt-seg" style="border-color:var(--primary);"><strong>Seq</strong><br/>0~255 (1B)</div>
-              <div class="pkt-seg" style="border-color:var(--primary);"><strong>Len</strong><br/>1~64 (2B)</div>
-              <div class="pkt-seg" style="border-color:var(--warning);"><strong>Payload</strong><br/>64 Bytes</div>
-              <div class="pkt-seg" style="border-color:var(--purple);"><strong>CRC16</strong><br/>2 Bytes</div>
-            </div>
-            <div class="muted" style="font-size:12px;">※ 매 패킷 안에서 <code>seq</code>와 <code>CRC16</code>을 즉시 대조하므로 중복 전송이나 1비트 노이즈까지 완벽하게 걸러냅니다.</div>
           </div>
         </div>
       </div>
@@ -453,15 +445,15 @@
               <tr>
                 <td>Host → ROM<br/>(Write)</td>
                 <td><strong>CMD_REWIND</strong></td>
-                <td><strong>4 B</strong></td>
-                <td><code>[0]</code> <code>0xE0</code>, <code>[1]</code> <code>rewind_to_seq</code>, <code>[2..3]</code> <code>0x0000</code></td>
-                <td>• 직전 64B 청크에서 CRC8 불일치 감지 시 <code>received -= last_chunk_len</code>, <code>next_seq--</code>로 포인터를 되돌려 해당 64B만 깔끔하게 덮어씀!</td>
+                <td><strong>8 B</strong></td>
+                <td><code>[0..3]</code> Magic <code>"RWND"</code> (<code>0x444E5752</code>)<br/><code>[4]</code> <code>rewind_to_seq</code>, <code>[5..7]</code> <code>0x00</code></td>
+                <td>• 32-bit Magic으로 데이터와 충돌 확률 0%!<br/>• 직전 64B 청크에서 CRC8 불일치 감지 시 <code>received -= last_step_len</code>, <code>next_seq--</code>로 1칸 되감기 후 해당 64B만 재수신!</td>
               </tr>
               <tr>
                 <td>Host → ROM<br/>(Write)</td>
                 <td><strong>CMD_BOOT</strong></td>
-                <td><strong>4 B</strong></td>
-                <td><code>[0..3]</code> <code>0x30, 0xB0, 0x07, 0x00</code></td>
+                <td><strong>8 B</strong></td>
+                <td><code>[0..3]</code> Magic <code>"BOOT"</code> (<code>0x544F4F42</code>)<br/><code>[4..7]</code> <code>0x00000000</code></td>
                 <td>• <code>state == VERIFIED_OK</code>일 때만 동작<br/>• I3C/타이머 인터럽트 정리 → <code>DSB + ICache Inv + ISB</code> → <code>entry_addr()</code> 점프!</td>
               </tr>
             </tbody>
@@ -477,12 +469,14 @@
           <button id="btnCodeHost" class="btn sm">Host 업로더 (Python 의사코드)</button>
         </div>
 
-        <pre id="codeRomView">/* 64B 고정 청크 기반 초경량 Target Recovery ROM (OCP HW 불필요 / 64B 소형 FIFO 100% 호환) */
+        <pre id="codeRomView">/* 64B(16 Words) RX FIFO 전용 초경량 I3C Target Recovery ROM (OCP HW 없음 · CRC32 검증 후 점프) */
 #include &lt;stdint.h&gt;
 #include &lt;string.h&gt;
 
-#define HDR_MAGIC       0x314C4252UL  /* "RBL1" */
-#define CHUNK_SIZE      64U           /* 딱 64B (16 x 32-bit words) 고정 */
+#define HDR_MAGIC       0x314C4252UL  /* "RBL1" (20B CMD_START) */
+#define REWIND_MAGIC    0x444E5752UL  /* "RWND" (8B CMD_REWIND) */
+#define BOOT_MAGIC      0x544F4F42UL  /* "BOOT" (8B CMD_BOOT)   */
+#define CHUNK_SIZE      64U           /* RX FIFO 크기와 정확히 일치 (16 x uint32_t) */
 #define STATUS_MAGIC    0xA5U
 
 #define ST_IDLE         0x00U
@@ -490,17 +484,41 @@
 #define ST_VERIFIED_OK  0x02U
 #define ST_ERROR        0xFFU
 
-/* 실무 버그 1순위 방지: 반드시 TX FIFO를 먼저 비운 뒤 최신 4B Status를 넣어야 밀리지 않음! */
-static void rom_set_status(uint8_t st, uint8_t crc8_or_err, uint8_t next_seq) {
-    hw_target_flush_tx_fifo();
+/* 기본 I3C Target IP 레지스터 기반 TX Status 갱신 (밀림 방지용 TX FIFO Reset 필수!) */
+static void i3c_rom_set_status(uint8_t st, uint8_t crc8_or_err, uint8_t next_seq) {
+    I3C-&gt;RESET_CTRL = I3C_RST_TX_FIFO; /* 이전 미소비 응답 제거 */
+    while (I3C-&gt;RESET_CTRL &amp; I3C_RST_TX_FIFO) {}
+
     uint32_t resp = (uint32_t)STATUS_MAGIC
                   | ((uint32_t)st &lt;&lt; 8)
                   | ((uint32_t)crc8_or_err &lt;&lt; 16)
                   | ((uint32_t)next_seq &lt;&lt; 24);
-    hw_target_push_tx_u32(resp);
+    I3C-&gt;TX_DATA_PORT = resp;
+    /* DW_mipi_i3c 계열은 Master Read 응답용 4B 길이 디스크립터를 CMD Queue에 함께 등록 */
+    I3C-&gt;COMMAND_QUEUE_PORT = (4U &lt;&lt; 16); /* DATA_LENGTH = 4 Bytes */
 }
 
-/* Integer Overflow 방지 SRAM 범위 검증 (ROM 스택/데이터 영역 보호) */
+/* RESPONSE_QUEUE_PORT 폴링 및 RX_DATA_PORT 32-bit 워드 단위 읽기 */
+static int i3c_rom_poll_packet(uint32_t *rx_words, uint32_t max_bytes, uint32_t timeout_ms) {
+    if (!wait_until_resp_ready(timeout_ms)) return -1; /* Timeout */
+
+    uint32_t resp     = I3C-&gt;RESPONSE_QUEUE_PORT;
+    uint32_t data_len = resp &amp; 0xFFFFU;
+    uint32_t err_sts  = (resp &gt;&gt; 28) &amp; 0xFU; /* 0:OK, 2:T-bit Parity, 6:RX Overrun */
+
+    if (err_sts != 0U || data_len == 0U || data_len &gt; max_bytes) {
+        I3C-&gt;RESET_CTRL = I3C_RST_RX_FIFO;
+        while (I3C-&gt;RESET_CTRL &amp; I3C_RST_RX_FIFO) {}
+        return -2; /* HW Parity / Overrun 에러 -> 재전송 유도 */
+    }
+
+    uint32_t words = (data_len + 3U) &gt;&gt; 2; /* 64B면 정확히 16회 읽기! */
+    for (uint32_t i = 0; i &lt; words; i++) {
+        rx_words[i] = I3C-&gt;RX_DATA_PORT;
+    }
+    return (int)data_len;
+}
+
 static int is_valid_bl1_sram(uint32_t load, uint32_t size, uint32_t entry) {
     if (size == 0U || size &gt; BL1_MAX_SIZE) return 0;
     if (load &lt; BL1_SRAM_BASE || load &gt; (BL1_SRAM_END - size)) return 0;
@@ -508,43 +526,44 @@ static int is_valid_bl1_sram(uint32_t load, uint32_t size, uint32_t entry) {
     return 1;
 }
 
-void rom_recovery_boot_loop(void) {
-    /* 1. 저속 Recovery 초기화 (I3C 기본 Target 또는 I2C Static Fallback 겸용) */
-    hw_target_init_low_speed(); /* MWL=64, MRL=4, BCR=0x01(SDR-only) */
+void i3c_rom_recovery_boot(void) {
+    /* 1. 기본 I3C Target 초기화 (PID/BCR=0x01/DCR 설정, MWL=64B, MRL=4B) */
+    i3c_target_hw_init_low_speed(64U /*MWL*/, 4U /*MRL*/);
+    if (!i3c_wait_daa_valid(RECOVERY_DAA_TIMEOUT_MS)) return;
 
     uint8_t  state = ST_IDLE, next_seq = 0;
     uint32_t load_addr = 0, img_size = 0, entry_addr = 0, total_crc = 0;
     uint32_t received = 0, last_step_len = 0;
-    uint8_t  rx_buf[CHUNK_SIZE] __attribute__((aligned(4)));
+    uint32_t rx_words[CHUNK_SIZE / 4]; /* 16 x uint32_t = 64 Bytes */
+    uint8_t *rx_buf = (uint8_t *)rx_words;
 
-    rom_set_status(state, 0x00, 0);
+    i3c_rom_set_status(state, 0x00, 0);
 
     while (1) {
-        int len = hw_target_poll_rx_packet(rx_buf, CHUNK_SIZE, RECOVERY_IDLE_TIMEOUT_MS);
+        int len = i3c_rom_poll_packet(rx_words, CHUNK_SIZE, RECOVERY_IDLE_TIMEOUT_MS);
         if (len &lt; 0) {
-            /* T-bit Parity 에러 또는 노이즈: 포인터와 next_seq를 그대로 유지해 재전송 유도 */
-            hw_target_flush_rx_fifo();
-            rom_set_status(state, 0xE1 /*ERR_HW_PARITY*/, next_seq);
+            /* 패리티 에러 시 포인터와 next_seq 동결 -> Host가 같은 64B 청크만 재전송 */
+            i3c_rom_set_status(state, 0xE1 /*ERR_HW_PARITY*/, next_seq);
             continue;
         }
 
-        /* [A] 20B CMD_START: 언제 들어오든 새 세션으로 깔끔하게 리셋 */
-        if (len == 20 &amp;&amp; *(uint32_t *)&amp;rx_buf[0] == HDR_MAGIC) {
-            load_addr  = *(uint32_t *)&amp;rx_buf[4];
-            img_size   = *(uint32_t *)&amp;rx_buf[8];
-            entry_addr = *(uint32_t *)&amp;rx_buf[12];
-            total_crc  = *(uint32_t *)&amp;rx_buf[16];
+        /* [A] 20B CMD_START ("RBL1" + load + size + entry + crc32) */
+        if (len == 20 &amp;&amp; rx_words[0] == HDR_MAGIC) {
+            load_addr  = rx_words[1];
+            img_size   = rx_words[2];
+            entry_addr = rx_words[3];
+            total_crc  = rx_words[4];
 
             if (!is_valid_bl1_sram(load_addr, img_size, entry_addr)) {
                 state = ST_ERROR;
-                rom_set_status(state, 0xE2 /*ERR_RANGE*/, 0);
+                i3c_rom_set_status(state, 0xE2 /*ERR_RANGE*/, 0);
                 continue;
             }
             received = 0; last_step_len = 0; next_seq = 0;
             state = ST_READY_DATA;
-            rom_set_status(state, 0x00, next_seq);
+            i3c_rom_set_status(state, 0x00, next_seq);
         }
-        /* [B] 64B DATA_CHUNK: 딱 64바이트 고정 수신 */
+        /* [B] 64B DATA_CHUNK (RX FIFO 16워드 풀 수신) */
         else if (len == 64 &amp;&amp; state == ST_READY_DATA &amp;&amp; received &lt; img_size) {
             uint32_t copy_len = img_size - received;
             if (copy_len &gt; CHUNK_SIZE) copy_len = CHUNK_SIZE;
@@ -559,28 +578,27 @@ void rom_recovery_boot_loop(void) {
             if (received == img_size) {
                 if (calc_crc32((const void *)(uintptr_t)load_addr, img_size) == total_crc) {
                     state = ST_VERIFIED_OK;
-                    rom_set_status(state, c8, next_seq);
+                    i3c_rom_set_status(state, c8, next_seq);
                 } else {
                     state = ST_ERROR;
-                    rom_set_status(state, 0xE4 /*ERR_TOTAL_CRC*/, next_seq);
+                    i3c_rom_set_status(state, 0xE4 /*ERR_TOTAL_CRC*/, next_seq);
                 }
             } else {
-                rom_set_status(state, c8, next_seq);
+                i3c_rom_set_status(state, c8, next_seq);
             }
         }
-        /* [C] 4B 제어 명령 (CMD_REWIND 0xE0 / CMD_BOOT 0x30) */
-        else if (len == 4) {
-            if (rx_buf[0] == 0xE0 &amp;&amp; last_step_len &gt; 0) {
-                /* 직전 64B CRC8 불일치 시 Host가 요청 -> 1칸 되감기 */
+        /* [C] 8B 제어 명령 (32-bit Magic으로 데이터와 충돌 확률 0%) */
+        else if (len == 8) {
+            if (rx_words[0] == REWIND_MAGIC &amp;&amp; last_step_len &gt; 0) {
                 received -= last_step_len;
                 last_step_len = 0;
                 next_seq--;
                 state = ST_READY_DATA;
-                rom_set_status(state, 0x00, next_seq);
+                i3c_rom_set_status(state, 0x00, next_seq);
             }
-            else if (rx_buf[0] == 0x30 &amp;&amp; rx_buf[1] == 0xB0 &amp;&amp; rx_buf[2] == 0x07 &amp;&amp; state == ST_VERIFIED_OK) {
-                hw_target_deinit();
-                arch_dsb_icache_inv_isb(); /* ARM 명령어 캐시 동기화 후 점프 */
+            else if (rx_words[0] == BOOT_MAGIC &amp;&amp; state == ST_VERIFIED_OK) {
+                i3c_target_hw_deinit();
+                arch_dsb_icache_inv_isb();
                 ((void (*)(void))(uintptr_t)entry_addr)();
             }
         }
@@ -624,15 +642,15 @@ def upload_bl1_recovery(bus, dyn_addr: int, bl1_bytes: bytes, load_addr: int, en
             if rom_seq == expected_seq:
                 continue
 
-            # B) 수신은 됐으나 데이터 오염(rom_crc8 != my_crc8) -> 1칸 되감기(CMD_REWIND) 후 재전송
-            bus.private_write(dyn_addr, bytes([0xE0, expected_seq, 0x00, 0x00]))
+            # B) 수신은 됐으나 데이터 오염(rom_crc8 != my_crc8) -> 1칸 되감기(8B "RWND") 후 재전송
+            bus.private_write(dyn_addr, struct.pack("&lt;4sBBBB", b"RWND", expected_seq, 0, 0, 0))
             bus.private_read(dyn_addr, 4)
         else:
             raise RuntimeError(f"Chunk at {offset:#x} failed after 3 retries")
 
-    # 3. 전체 이미지 CRC32 통과(VERIFIED_OK == 0x02) 확인 후 부팅 점프 명령!
+    # 3. 전체 이미지 CRC32 통과(VERIFIED_OK == 0x02) 확인 후 8B "BOOT" 점프 명령!
     assert st == 0x02, f"Final CRC32 mismatch! st={st:#x}"
-    bus.private_write(dyn_addr, bytes([0x30, 0xB0, 0x07, 0x00]))
+    bus.private_write(dyn_addr, b"BOOT\x00\x00\x00\x00")
     print("BL1 Recovery Boot Complete!")</pre>
       </div>
     </div>
