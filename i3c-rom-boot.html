@@ -384,8 +384,24 @@
       <div class="card">
         <h2>2. 확정 아키텍처: 기본 I3C Target IP + 딱 64B(16 Words) RX FIFO</h2>
         <div class="callout ok" style="margin-bottom:10px;">
-          <strong>확정 스펙 요약:</strong> ① 기본 I3C Target IP 사용 (OCP 전용 HW 없음) · ② <strong>RX FIFO = 정확히 64 Bytes (16 × 32-bit words)</strong> · ③ 전체 이미지 <strong>CRC32(또는 SHA) 무결성 검증 후 즉시 BL1 점프</strong>
+          <strong>확정 스펙 요약:</strong> ① 기본 I3C Target IP (OCP 전용 HW 없음) · ② <strong>주소 할당: <code>RSTDAA(0x06) → SETDASA(0x87)</code></strong> · ③ <strong>RX FIFO = 정확히 64 Bytes (16 × 32-bit words)</strong> · ④ <strong>CRC32 검증 후 즉시 BL1 점프</strong>
         </div>
+
+        <h3 style="margin-top:12px;">SETDASA (0x87) 주소 할당 3대 필수 규칙 &amp; 실제 버스 프레임</h3>
+        <div class="pkt-bar" style="margin-bottom:8px;">
+          <div class="pkt-seg" style="border-color:var(--warning);"><strong>S + 0x7E/W</strong><br/>Open-Drain</div>
+          <div class="pkt-seg" style="border-color:var(--purple);"><strong>ACK</strong><br/>Target</div>
+          <div class="pkt-seg" style="border-color:var(--success);"><strong>0x87 (SETDASA)</strong><br/>Push-Pull + T=1</div>
+          <div class="pkt-seg" style="border-color:var(--warning);"><strong>Sr + StaticAddr/W</strong><br/>Open-Drain (예: 0x2A)</div>
+          <div class="pkt-seg" style="border-color:var(--purple);"><strong>ACK</strong><br/>Target</div>
+          <div class="pkt-seg" style="border-color:var(--primary);"><strong>(New_DA &lt;&lt; 1) | 0</strong><br/>Push-Pull + Odd T-bit</div>
+          <div class="pkt-seg"><strong>P</strong><br/>STOP</div>
+        </div>
+        <ul style="margin:0 0 14px; padding-left:18px; font-size:12.5px; display:flex; flex-direction:column; gap:5px;">
+          <li><strong>규칙 1 — Target ROM에 <code>STATIC_ADDR_VALID = 1</code> 필수:</strong> <code>ENTDAA</code>와 달리 <code>SETDASA</code>는 Static Address로 칩을 호출하므로, Target Enable 전에 반드시 <code>DEVICE_ADDR = (1U &lt;&lt; 15) | STATIC_ADDR</code>를 켜두어야 ACK를 응답합니다.</li>
+          <li><strong>규칙 2 — Host는 무조건 <code>RSTDAA(0x06)</code> 먼저 발행:</strong> 이미 Dynamic Address를 가진 Target은 스펙상 <code>SETDASA(0x87)</code>를 무시(NACK)합니다. Warm Reset/재시도 꼬임을 막으려면 항상 <code>RSTDAA → SETDASA</code> 세트로 전송하세요.</li>
+          <li><strong>규칙 3 — 새 주소 바이트는 <code>New_DA &lt;&lt; 1</code> (bit 0 = 0):</strong> <code>ENTDAA</code>와 달리 데이터 바이트 자체에 패리티 비트를 넣지 않고 <code>bit[7:1]=New_DA, bit[0]=0</code>으로 보낸 뒤 9번째 클럭에 하드웨어 <code>T-bit</code>가 붙습니다. (예: <code>0x08</code> 할당 시 전송 바이트는 <code>0x10</code>)</li>
+        </ul>
 
         <h3>기본 I3C Target IP (예: DW_mipi_i3c 계열) 내부 큐 &amp; 64B FIFO 동작 원리</h3>
         <p style="font-size:13px; margin:0 0 10px;">OCP 하드웨어가 없는 기본 I3C Target IP는 바이트마다 CPU가 개입하지 않고, <strong>한 번의 Private Write가 끝나 STOP(또는 ReSTART)이 찍히는 순간</strong> <code>RESPONSE_QUEUE_PORT</code>에 결과 디스크립터 1개를 올립니다.</p>
@@ -527,9 +543,12 @@ static int is_valid_bl1_sram(uint32_t load, uint32_t size, uint32_t entry) {
 }
 
 void i3c_rom_recovery_boot(void) {
-    /* 1. 기본 I3C Target 초기화 (PID/BCR=0x01/DCR 설정, MWL=64B, MRL=4B) */
-    i3c_target_hw_init_low_speed(64U /*MWL*/, 4U /*MRL*/);
-    if (!i3c_wait_daa_valid(RECOVERY_DAA_TIMEOUT_MS)) return;
+    /* 1. SETDASA(0x87) 응답을 위해 STATIC_ADDR 및 STATIC_ADDR_VALID(bit 15) 반드시 활성화! */
+    I3C-&gt;DEVICE_ADDR = (1UL &lt;&lt; 15) | (I3C_RECOVERY_STATIC_ADDR &amp; 0x7FUL); /* 예: 0x2A */
+    i3c_target_hw_init_low_speed(64U /*MWL*/, 4U /*MRL*/); /* BCR=0x01(SDR-only), PID/DCR 기본값 로드 */
+
+    /* Host가 RSTDAA(0x06) -> SETDASA(0x87, Static 0x2A -> New_DA<<1) 완료할 때까지 대기 */
+    if (!i3c_wait_dyn_addr_valid(RECOVERY_DAA_TIMEOUT_MS)) return;
 
     uint8_t  state = ST_IDLE, next_seq = 0;
     uint32_t load_addr = 0, img_size = 0, entry_addr = 0, total_crc = 0;
@@ -610,10 +629,11 @@ import struct, zlib
 
 CHUNK = 64
 
-def upload_bl1_recovery(bus, dyn_addr: int, bl1_bytes: bytes, load_addr: int, entry_addr: int):
-    # 0. Warm Reset 대비 주소 초기화 후 동적 주소 부여 (저속 1MHz SDR)
-    bus.ccc_rstdaa()
-    bus.ccc_entdaa_or_setdasa(dyn_addr)
+def upload_bl1_recovery(bus, static_addr: int, dyn_addr: int, bl1_bytes: bytes, load_addr: int, entry_addr: int):
+    # 0. Warm Reset 시 기존 DA가 남아 SETDASA가 NACK 나는 것을 막기 위해 RSTDAA(0x06) 필수 선행!
+    bus.ccc_rstdaa()  # Broadcast 0x06
+    # SETDASA(0x87): Direct CCC -> Target Static Addr -> 1B Payload는 반드시 (dyn_addr << 1) (LSB=0)!
+    bus.ccc_setdasa(static_addr, payload=bytes([(dyn_addr &amp; 0x7F) &lt;&lt; 1]))
 
     # 1. CMD_START (20 Bytes) 전송 + Status 확인
     total_crc = zlib.crc32(bl1_bytes) &amp; 0xFFFFFFFF
@@ -696,7 +716,7 @@ def upload_bl1_recovery(bus, dyn_addr: int, bl1_bytes: bytes, load_addr: int, en
     const state = {
       scenario: "recovery", // "recovery" | "basic"
       role: "target",
-      daa: "entdaa",
+      daa: "setdasa",
       step: 0,
       playing: false,
       timer: null
@@ -705,18 +725,19 @@ def upload_bl1_recovery(bus, dyn_addr: int, bl1_bytes: bytes, load_addr: int, en
     function getRecoverySteps() {
       return [
         {
-          short: "1. 저속 DAA & 준비",
-          title: "Step 1. Recovery 모드 진입 & 저속 주소 할당 (OCP HW 없음)",
-          subtitle: "전용 OCP CSR 없이 기본 64B FIFO만 활성화 · 4B 초기 Status(0xA5) 프리로드",
-          mode: "OD → PP 저속", modeType: "mixed", clock: "1.0 MHz Safe", fsm: "ST_IDLE (0x00)", sram: 0,
-          desc: "칩이 Recovery 부팅 모드로 진입하면 기본 Target FIFO만 켜고 MWL=64B, MRL=4B로 설정합니다. Host가 RSTDAA → ENTDAA(또는 SETDASA)로 주소(0x08)를 부여하면, ROM은 TX FIFO를 비우고 초기 상태 [0xA5, IDLE, 0x00, seq=0] 4바이트를 미리 넣어둡니다.",
-          code: "hw_target_init_low_speed(); // MWL=64, MRL=4\n// Host가 RSTDAA(0x06) 후 동적 주소 0x08 할당\nrom_set_status(ST_IDLE, 0x00, 0); // TX=[A5 00 00 00]",
-          regs: { MODE: "CUSTOM 64B RECOVERY", DYN_ADDR: "0x08 (VALID!)", RX_FIFO: "0 / 64 B", TX_STATUS: "A5 00 00 00", NEXT_SEQ: "0", LAST_ERR: "0x00 (NONE)" },
+          short: "1. RSTDAA+SETDASA",
+          title: "Step 1. STATIC_ADDR 활성화 & RSTDAA(0x06) → SETDASA(0x87)",
+          subtitle: "Static(0x2A) 기반으로 PID 중재 없이 즉시 Dynamic(0x08) 승격 (전송값 = 0x08<<1 = 0x10)",
+          mode: "OD → PP 저속", modeType: "mixed", clock: "1.0 MHz Safe", fsm: "ST_IDLE (DA=0x08)", sram: 0,
+          desc: "ROM은 DEVICE_ADDR 레지스터에 STATIC_ADDR(0x2A)와 STATIC_ADDR_VALID=1을 켜고 대기합니다. Host는 Warm Reset 꼬임 방지를 위해 RSTDAA(0x06)를 먼저 날린 뒤, SETDASA(0x87) + Sr + 0x2A/W + (0x08<<1 = 0x10)을 보내 중재 없이 즉시 동적 주소 0x08을 확정합니다.",
+          code: "I3C->DEVICE_ADDR = (1U << 15) | 0x2A; // STATIC_ADDR_VALID=1 필수!\nhw_target_init_low_speed(64 /*MWL*/, 4 /*MRL*/);\n// Host: RSTDAA(0x06) -> SETDASA(0x87, target=0x2A, data=0x08<<1)\nrom_set_status(ST_IDLE, 0x00, 0); // TX=[A5 00 00 00]",
+          regs: { STATIC_ADDR: "0x2A (VALID=1!)", DYN_ADDR: "0x08 (SETDASA!)", RX_FIFO: "0 / 64 B", TX_STATUS: "A5 00 00 00", NEXT_SEQ: "0", LAST_ERR: "0x00 (NONE)" },
           wave: [
-            { label: "0x7E+W", bits: [1,1,1,1,1,1,0,0], mode: "od", tag: "Broadcast" },
+            { label: "7E/W+0x87", bits: [1,0,0,0,0,1,1,1], mode: "pp", tag: "SETDASA" },
+            { label: "Sr+2A/W", bits: [0,1,0,1,0,1,0,0], mode: "od", tag: "Static 0x2A" },
             { label: "ACK", bits: [0], mode: "od", isNinth: true, tag: "ACK" },
-            { label: "SETDASA/DAA", bits: [1,0,0,0,0,1,1,1], mode: "pp", tag: "DA=0x08 확정" },
-            { label: "T=1", bits: [1], mode: "pp", isNinth: true, tag: "Parity" }
+            { label: "0x10(08<<1)", bits: [0,0,0,1,0,0,0,0], mode: "pp", tag: "New DA<<1" },
+            { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "Odd P" }
           ]
         },
         {
