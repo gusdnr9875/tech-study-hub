@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0f172a" />
-  <title>MIPI I3C 저속 ROM 부팅 시뮬레이터 (모바일)</title>
+  <title>MIPI I3C 저속 ROM &amp; 64B Recovery 부팅 시뮬레이터</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -44,9 +44,9 @@
       background: var(--bg);
       color: var(--fg);
       font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
-      line-height: 1.5;
+      line-height: 1.55;
     }
-    .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -64,8 +64,9 @@
       background: var(--primary);
       color: var(--primary-fg);
     }
+    .badge.rec { background: var(--warning); color: #0f172a; }
     h1 { font-size: 18px; margin: 4px 0 2px; }
-    h2 { font-size: 15px; margin: 0 0 6px; }
+    h2 { font-size: 15.5px; margin: 0 0 8px; }
     h3 { font-size: 14px; margin: 0 0 8px; }
     .muted { color: var(--muted); font-size: 12.5px; }
     .btn {
@@ -83,8 +84,9 @@
     }
     .btn.primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
     .btn.active { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+    .btn.warn-active { background: var(--warning); color: #0f172a; border-color: transparent; }
     .btn.sm { padding: 6px 10px; font-size: 12px; }
-    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap; }
     .step-strip {
       display: flex;
       gap: 6px;
@@ -107,7 +109,7 @@
     .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
     pre {
       margin: 0;
-      padding: 10px;
+      padding: 11px;
       border-radius: 10px;
       background: var(--content);
       border: 1px solid var(--border);
@@ -119,6 +121,8 @@
     }
     .grid2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
     @media (min-width: 768px) { .grid2 { grid-template-columns: 1.55fr 1fr; } }
+    .grid-equal { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 768px) { .grid-equal { grid-template-columns: 1fr 1fr; } }
     .reg-row {
       display: flex;
       justify-content: space-between;
@@ -157,7 +161,7 @@
     }
     .bit-cell.tbit { background: var(--warning); color: #0f172a; border-color: transparent; font-weight: 700; }
     .bit-lbl { font-size: 10px; opacity: 0.75; }
-    input[type="text"] {
+    input[type="text"], input[type="number"], select {
       background: var(--content);
       color: var(--fg);
       border: 1px solid var(--border);
@@ -165,10 +169,10 @@
       padding: 6px 10px;
       font-family: ui-monospace, Consolas, monospace;
       font-weight: 700;
-      width: 88px;
+      font-size: 12.5px;
     }
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th, td { border: 1px solid var(--border); padding: 7px 8px; text-align: left; }
+    th, td { border: 1px solid var(--border); padding: 7px 9px; text-align: left; vertical-align: top; }
     th { background: var(--content); font-weight: 700; }
     .hidden { display: none; }
     .pill {
@@ -178,6 +182,30 @@
       font-weight: 700;
       font-family: ui-monospace, Consolas, monospace;
     }
+    .pkt-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin: 8px 0;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 11.5px;
+    }
+    .pkt-seg {
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      text-align: center;
+    }
+    .callout {
+      padding: 11px 12px;
+      border-radius: 10px;
+      border-left: 4px solid var(--warning);
+      background: var(--content);
+      font-size: 13px;
+    }
+    .callout.ok { border-left-color: var(--success); }
+    .callout.err { border-left-color: var(--error); }
   </style>
 </head>
 <body>
@@ -188,21 +216,25 @@
         <div>
           <div class="row" style="margin-bottom:4px;">
             <a href="./index.html" class="btn sm">← 허브 목록</a>
-            <span class="badge">OFFLINE MOBILE LAB</span>
+            <span class="badge">MIPI I3C SDR</span>
+            <span class="badge rec">64B CUSTOM RECOVERY</span>
           </div>
-          <h1>MIPI I3C 저속(SDR) ROM 부팅 시뮬레이터</h1>
-          <div class="muted">단일 HTML 파일 · 오프라인 동작 · 좌우 스크롤 파형 지원</div>
+          <h1>MIPI I3C 저속 ROM &amp; 64B 자체 Recovery 부팅</h1>
+          <div class="muted">OCP 전용 HW 없이 기본 FIFO만으로 BL1 바이너리를 64B 단위 안전 수신하는 실무 설계 가이드</div>
         </div>
         <button id="themeBtn" class="btn sm">☀️ 라이트</button>
       </div>
 
       <div class="tabs" style="margin-top:10px;">
-        <button id="tabSim" class="btn sm active">⚡ 인터랙티브 시뮬레이터</button>
-        <button id="tabSheet" class="btn sm">📋 CCC·레지스터 요약표</button>
+        <button id="tabSim" class="btn sm active">⚡ 파형 &amp; 부팅 시뮬레이터</button>
+        <button id="tabRec" class="btn sm">🛠️ 64B 자체 Recovery 상세 설계 (NEW)</button>
+        <button id="tabSheet" class="btn sm">📋 CCC·레지스터 치트시트</button>
       </div>
     </div>
 
-    <!-- VIEW 1: SIMULATOR -->
+    <!-- =========================================================
+         VIEW 1: INTERACTIVE SIMULATOR (Basic DAA + 64B Custom Recovery!)
+    ========================================================= -->
     <div id="viewSim" class="wrap" style="padding:0;">
       <!-- Controls -->
       <div class="card" style="display:flex; flex-direction:column; gap:10px;">
@@ -215,7 +247,14 @@
           </div>
           <span id="fsmBadge" class="pill" style="background:var(--content); border:1px solid var(--border);"></span>
         </div>
+
         <div class="row" style="font-size:12px;">
+          <span class="muted" style="font-weight:700;">시나리오:</span>
+          <button id="scenRecovery" class="btn sm warn-active">🛠️ 64B 자체 Recovery (에러 재전송 포함)</button>
+          <button id="scenBasic" class="btn sm">📡 기본 I3C DAA·파형 원리</button>
+        </div>
+
+        <div id="basicSubControls" class="row hidden" style="font-size:12px;">
           <span class="muted" style="font-weight:700;">역할:</span>
           <button id="roleTarget" class="btn sm">Target Boot</button>
           <button id="roleController" class="btn sm">Controller Boot</button>
@@ -266,24 +305,41 @@
         <div style="display:flex; flex-direction:column; gap:12px;">
           <!-- Registers -->
           <div class="card">
-            <h3>ROM 하드웨어 레지스터 상태</h3>
+            <h3>Target ROM 상태 &amp; FIFO / SRAM</h3>
             <div id="regList"></div>
             <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
               <div class="row between" style="font-size:12px;">
-                <span class="muted">SRAM 부트 이미지 적재</span>
+                <span class="muted">BL1 SRAM 적재 진행률</span>
                 <strong id="sramPct">0%</strong>
               </div>
               <div class="bar-bg"><div id="sramBar" class="bar-fill" style="width:0%"></div></div>
             </div>
           </div>
 
+          <!-- 64B Recovery Time Calculator -->
+          <div class="card">
+            <h3>실습: 64B 저속 Recovery 소요 시간 계산기</h3>
+            <div class="muted" style="margin-bottom:8px;">저속 클럭에서도 64B 청크 폴링이 얼마나 빠른지 직접 확인하세요.</div>
+            <div class="row" style="margin-bottom:8px;">
+              <label class="muted">BL1 크기(KB):</label>
+              <input id="bl1Kb" type="number" value="64" min="4" max="1024" style="width:74px;" />
+              <label class="muted">클럭:</label>
+              <select id="sdrClk">
+                <option value="0.4">400 kHz (초저속/I2C급)</option>
+                <option value="1" selected>1.0 MHz (저속 안전)</option>
+                <option value="2">2.0 MHz (저속 권장)</option>
+                <option value="4">4.0 MHz (중저속 SDR)</option>
+              </select>
+            </div>
+            <div id="timeResult" style="font-size:12.5px; padding:10px; border-radius:8px; background:var(--content); border:1px solid var(--border);"></div>
+          </div>
+
           <!-- T-bit Lab -->
           <div class="card">
-            <h3>실습: 9번째 비트 (T-bit) 계산기</h3>
-            <div class="muted" style="margin-bottom:8px;">Private Write 시 자동 생성되는 Odd Parity T-bit 확인</div>
+            <h3>실습: 9번째 비트 (T-bit) 패리티 계산기</h3>
             <div class="row">
               <span class="muted">Hex:</span>
-              <input id="hexInput" type="text" value="0x55" maxlength="4" />
+              <input id="hexInput" type="text" value="0x55" maxlength="4" style="width:80px;" />
               <button id="randByte" class="btn sm">랜덤</button>
             </div>
             <div id="bitBoxes" class="bit-grid"></div>
@@ -293,7 +349,297 @@
       </div>
     </div>
 
-    <!-- VIEW 2: CHEATSHEET -->
+    <!-- =========================================================
+         VIEW 2: 64-BYTE CUSTOM RECOVERY ARCHITECTURE & CODE
+    ========================================================= -->
+    <div id="viewRec" class="wrap hidden" style="padding:0;">
+
+      <!-- 1. Why No OCP & Architectural Choices -->
+      <div class="card">
+        <h2>1. 왜 OCP Recovery 대신 "64B 자체 프로토콜"인가?</h2>
+        <div class="callout" style="margin-bottom:10px;">
+          <strong>배경 제약:</strong> OCP Recovery 스펙은 전용 하드웨어 CSR 블록(<code>PROT_CAP</code>, <code>RECOVERY_CTRL</code>, <code>INDIRECT_FIFO</code> 등 최대 255B+ 패킷 처리기 및 하드웨어 PEC 엔진)을 전제로 합니다. <strong>전용 I3C Recovery 하드웨어가 없고 작은 기본 FIFO(또는 SW 폴링 슬레이브 IP)만 있을 때</strong>는 아래 64B 핑퐁 구조가 가장 단순하고 버그가 없습니다.
+        </div>
+        <div class="grid-equal">
+          <div style="padding:10px; border-radius:10px; background:var(--content); border:1px solid var(--border);">
+            <strong style="color:var(--error);">❌ 피해야 할 설계</strong>
+            <ul style="margin:6px 0 0; padding-left:18px; font-size:12.5px;">
+              <li>Vendor CCC 명령 직접 정의 → 리눅스/MCU 마스터 API 호환 불가</li>
+              <li>IBI(인터럽트)로 완료 알림 → 호스트별 IBI 핸들링 차이로 버그 빈발</li>
+              <li>수백 바이트 연속 스트리밍 → Clock Stretching 불가로 RX FIFO 즉시 Overrun</li>
+            </ul>
+          </div>
+          <div style="padding:10px; border-radius:10px; background:var(--content); border:1px solid var(--border);">
+            <strong style="color:var(--success);">✅ 64B 저속 Recovery 황금 설계</strong>
+            <ul style="margin:6px 0 0; padding-left:18px; font-size:12.5px;">
+              <li>100% 표준 <code>Private Write</code> / <code>Private Read</code>만 사용 (I2C Fallback도 동일 패킷 재사용 가능!)</li>
+              <li><strong>64B 단위 청크</strong> → 64B/128B 소형 하드웨어 FIFO에 100% 수용되어 Overrun 원천 차단</li>
+              <li><strong>Host-Driven 4B Status 폴링</strong> + <code>next_seq</code> 기반 실패 청크 재전송</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Two Packet Variants based on HW RX FIFO Depth -->
+      <div class="card">
+        <h2>2. 하드웨어 RX FIFO 크기에 맞춘 2가지 패킷 구조 선택</h2>
+        <p class="muted" style="margin:0 0 10px;">칩 내부 RX FIFO 깊이가 <strong>딱 64B(16×32-bit words)</strong>인지, <strong>128B 이상</strong>인지에 따라 둘 중 하나를 고르면 됩니다.</p>
+
+        <div class="grid-equal">
+          <!-- Option A -->
+          <div style="padding:12px; border-radius:12px; background:var(--content); border:2px solid var(--warning);">
+            <div class="row between">
+              <strong style="color:var(--warning);">방식 A: 순수 64B 고정 프레임 (RX FIFO = 딱 64B일 때)</strong>
+              <span class="pill" style="background:var(--warning); color:#0f172a;">64B 정렬 최고</span>
+            </div>
+            <p style="font-size:12.5px; margin:6px 0;">한 번의 Write를 <strong>절대 64B를 넘기지 않는</strong> 방식입니다. 데이터 청크를 무조건 64B(16 Words)로 고정(마지막 청크는 0x00 패딩)하면 32-bit FIFO 레지스터를 딱 16번만 읽으면 끝나 바이트 정렬 버그가 0%가 됩니다.</p>
+            <div class="pkt-bar">
+              <div class="pkt-seg" style="border-color:var(--primary);"><strong>1. 제어 패킷 (20B)</strong><br/>[0x10 'HDR'][Load 4B][Size 4B][Entry 4B][CRC32 4B]</div>
+              <div class="pkt-seg" style="border-color:var(--warning);"><strong>2. 데이터 패킷 (딱 64B)</strong><br/>[순수 BL1 데이터 64 Bytes (16×uint32)]</div>
+              <div class="pkt-seg" style="border-color:var(--success);"><strong>3. 상태 응답 (4B Read)</strong><br/>[0xA5][State][Err/CRC8][NextSeq]</div>
+            </div>
+            <div class="muted" style="font-size:12px;">※ 데이터 패킷 첫 바이트가 0x10과 겹쳐도 ROM이 <code>ST_READY_DATA</code> 상태일 때는 <strong>길이 == 64B이면 무조건 데이터 청크</strong>로 처리합니다! (제어 명령은 4B 또는 20B 고정으로 길이 구분)</div>
+          </div>
+
+          <!-- Option B -->
+          <div style="padding:12px; border-radius:12px; background:var(--content); border:2px solid var(--primary);">
+            <div class="row between">
+              <strong style="color:var(--primary);">방식 B: 헤더 통합 70B 프레임 (RX FIFO ≥ 128B일 때)</strong>
+              <span class="pill" style="background:var(--primary); color:var(--primary-fg);">명시적 CRC16</span>
+            </div>
+            <p style="font-size:12.5px; margin:6px 0;">RX FIFO가 128B 이상이거나 CPU가 저속(예: 400kHz~1MHz) 클럭에서 실시간으로 FIFO를 비울 수 있다면, <strong>64B 페이로드 앞뒤에 6B(헤더 4B + CRC16 2B)</strong>를 붙인 70B 패킷이 가장 직관적입니다.</p>
+            <div class="pkt-bar">
+              <div class="pkt-seg" style="border-color:var(--primary);"><strong>Op</strong><br/>0x20 (1B)</div>
+              <div class="pkt-seg" style="border-color:var(--primary);"><strong>Seq</strong><br/>0~255 (1B)</div>
+              <div class="pkt-seg" style="border-color:var(--primary);"><strong>Len</strong><br/>1~64 (2B)</div>
+              <div class="pkt-seg" style="border-color:var(--warning);"><strong>Payload</strong><br/>64 Bytes</div>
+              <div class="pkt-seg" style="border-color:var(--purple);"><strong>CRC16</strong><br/>2 Bytes</div>
+            </div>
+            <div class="muted" style="font-size:12px;">※ 매 패킷 안에서 <code>seq</code>와 <code>CRC16</code>을 즉시 대조하므로 중복 전송이나 1비트 노이즈까지 완벽하게 걸러냅니다.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Detailed Command & Status Table -->
+      <div class="card">
+        <h2>3. 전체 패킷 명세표 (방식 A: RX FIFO 64B 이하 호환 기준)</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>방향</th><th>패킷명</th><th>크기</th><th>바이트 레이아웃 (Little-Endian)</th><th>ROM 동작 및 예외 처리</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Host → ROM<br/>(Write)</td>
+                <td><strong>CMD_START</strong></td>
+                <td><strong>20 B</strong></td>
+                <td><code>[0..3]</code> Magic <code>0x314C4252</code> ("RBL1")<br/><code>[4..7]</code> <code>load_addr</code><br/><code>[8..11]</code> <code>img_size</code> (실제 바이트 수)<br/><code>[12..15]</code> <code>entry_addr</code><br/><code>[16..19]</code> <code>total_crc32</code></td>
+                <td>• 허용된 BL1 SRAM 영역인지 검사 (Integer Overflow 주의)<br/>• <code>received = 0</code>, <code>next_seq = 0</code>, <code>state = READY_DATA</code><br/>• 언제든 재수신 시 처음부터 안전하게 세션 리셋!</td>
+              </tr>
+              <tr>
+                <td>Host → ROM<br/>(Write)</td>
+                <td><strong>DATA_CHUNK</strong></td>
+                <td><strong>64 B</strong><br/>(고정)</td>
+                <td><code>[0..63]</code> BL1 바이너리 64B<br/>*(마지막 청크가 64B 미만이면 나머지를 <code>0x00</code>으로 패딩해 64B 맞춰 전송)*</td>
+                <td>• HW Parity/Overrun 에러 없으면 <code>min(64, img_size - received)</code> 바이트만 SRAM에 복사<br/>• 해당 64B의 <code>CRC8</code>을 계산해 Status Byte 2에 기록하고 <code>next_seq++</code><br/>• <code>received == img_size</code> 도달 시 전체 <code>CRC32</code> 검증 → <code>VERIFIED_OK</code></td>
+              </tr>
+              <tr>
+                <td>ROM → Host<br/>(Read)</td>
+                <td><strong>STATUS_RESP</strong></td>
+                <td><strong>4 B</strong><br/>(고정)</td>
+                <td><code>[0]</code> <code>0xA5</code> (고정 Magic)<br/><code>[1]</code> <code>state</code> (0:IDLE, 1:DATA, 2:OK, 0xFF:ERR)<br/><code>[2]</code> <code>chunk_crc8</code> (에러 시 <code>err_code</code>)<br/><code>[3]</code> <code>next_seq</code> (0~255 순환)</td>
+                <td>• Host는 방금 보낸 64B의 <code>CRC8</code>과 <code>STATUS[2]</code>를 비교!<br/>• 만약 T-bit 에러로 패킷이 드롭됐으면 <code>next_seq</code>가 그대로이므로 바로 재전송.<br/>• 만약 <code>CRC8</code>이 다르면 아래 <code>CMD_REWIND</code>로 직전 64B 되감기 후 재전송!</td>
+              </tr>
+              <tr>
+                <td>Host → ROM<br/>(Write)</td>
+                <td><strong>CMD_REWIND</strong></td>
+                <td><strong>4 B</strong></td>
+                <td><code>[0]</code> <code>0xE0</code>, <code>[1]</code> <code>rewind_to_seq</code>, <code>[2..3]</code> <code>0x0000</code></td>
+                <td>• 직전 64B 청크에서 CRC8 불일치 감지 시 <code>received -= last_chunk_len</code>, <code>next_seq--</code>로 포인터를 되돌려 해당 64B만 깔끔하게 덮어씀!</td>
+              </tr>
+              <tr>
+                <td>Host → ROM<br/>(Write)</td>
+                <td><strong>CMD_BOOT</strong></td>
+                <td><strong>4 B</strong></td>
+                <td><code>[0..3]</code> <code>0x30, 0xB0, 0x07, 0x00</code></td>
+                <td>• <code>state == VERIFIED_OK</code>일 때만 동작<br/>• I3C/타이머 인터럽트 정리 → <code>DSB + ICache Inv + ISB</code> → <code>entry_addr()</code> 점프!</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 4. Production C Code: Target ROM & Host Uploader -->
+      <div class="card">
+        <h2>4. 바로 이식 가능한 Target ROM &amp; Host 업로더 코드 (C / Python)</h2>
+        <div class="row" style="margin-bottom:8px;">
+          <button id="btnCodeRom" class="btn sm active">Target Boot ROM (C 코드)</button>
+          <button id="btnCodeHost" class="btn sm">Host 업로더 (Python 의사코드)</button>
+        </div>
+
+        <pre id="codeRomView">/* 64B 고정 청크 기반 초경량 Target Recovery ROM (OCP HW 불필요 / 64B 소형 FIFO 100% 호환) */
+#include &lt;stdint.h&gt;
+#include &lt;string.h&gt;
+
+#define HDR_MAGIC       0x314C4252UL  /* "RBL1" */
+#define CHUNK_SIZE      64U           /* 딱 64B (16 x 32-bit words) 고정 */
+#define STATUS_MAGIC    0xA5U
+
+#define ST_IDLE         0x00U
+#define ST_READY_DATA   0x01U
+#define ST_VERIFIED_OK  0x02U
+#define ST_ERROR        0xFFU
+
+/* 실무 버그 1순위 방지: 반드시 TX FIFO를 먼저 비운 뒤 최신 4B Status를 넣어야 밀리지 않음! */
+static void rom_set_status(uint8_t st, uint8_t crc8_or_err, uint8_t next_seq) {
+    hw_target_flush_tx_fifo();
+    uint32_t resp = (uint32_t)STATUS_MAGIC
+                  | ((uint32_t)st &lt;&lt; 8)
+                  | ((uint32_t)crc8_or_err &lt;&lt; 16)
+                  | ((uint32_t)next_seq &lt;&lt; 24);
+    hw_target_push_tx_u32(resp);
+}
+
+/* Integer Overflow 방지 SRAM 범위 검증 (ROM 스택/데이터 영역 보호) */
+static int is_valid_bl1_sram(uint32_t load, uint32_t size, uint32_t entry) {
+    if (size == 0U || size &gt; BL1_MAX_SIZE) return 0;
+    if (load &lt; BL1_SRAM_BASE || load &gt; (BL1_SRAM_END - size)) return 0;
+    if (entry &lt; load || entry &gt;= (load + size)) return 0;
+    return 1;
+}
+
+void rom_recovery_boot_loop(void) {
+    /* 1. 저속 Recovery 초기화 (I3C 기본 Target 또는 I2C Static Fallback 겸용) */
+    hw_target_init_low_speed(); /* MWL=64, MRL=4, BCR=0x01(SDR-only) */
+
+    uint8_t  state = ST_IDLE, next_seq = 0;
+    uint32_t load_addr = 0, img_size = 0, entry_addr = 0, total_crc = 0;
+    uint32_t received = 0, last_step_len = 0;
+    uint8_t  rx_buf[CHUNK_SIZE] __attribute__((aligned(4)));
+
+    rom_set_status(state, 0x00, 0);
+
+    while (1) {
+        int len = hw_target_poll_rx_packet(rx_buf, CHUNK_SIZE, RECOVERY_IDLE_TIMEOUT_MS);
+        if (len &lt; 0) {
+            /* T-bit Parity 에러 또는 노이즈: 포인터와 next_seq를 그대로 유지해 재전송 유도 */
+            hw_target_flush_rx_fifo();
+            rom_set_status(state, 0xE1 /*ERR_HW_PARITY*/, next_seq);
+            continue;
+        }
+
+        /* [A] 20B CMD_START: 언제 들어오든 새 세션으로 깔끔하게 리셋 */
+        if (len == 20 &amp;&amp; *(uint32_t *)&amp;rx_buf[0] == HDR_MAGIC) {
+            load_addr  = *(uint32_t *)&amp;rx_buf[4];
+            img_size   = *(uint32_t *)&amp;rx_buf[8];
+            entry_addr = *(uint32_t *)&amp;rx_buf[12];
+            total_crc  = *(uint32_t *)&amp;rx_buf[16];
+
+            if (!is_valid_bl1_sram(load_addr, img_size, entry_addr)) {
+                state = ST_ERROR;
+                rom_set_status(state, 0xE2 /*ERR_RANGE*/, 0);
+                continue;
+            }
+            received = 0; last_step_len = 0; next_seq = 0;
+            state = ST_READY_DATA;
+            rom_set_status(state, 0x00, next_seq);
+        }
+        /* [B] 64B DATA_CHUNK: 딱 64바이트 고정 수신 */
+        else if (len == 64 &amp;&amp; state == ST_READY_DATA &amp;&amp; received &lt; img_size) {
+            uint32_t copy_len = img_size - received;
+            if (copy_len &gt; CHUNK_SIZE) copy_len = CHUNK_SIZE;
+
+            memcpy((void *)(uintptr_t)(load_addr + received), rx_buf, copy_len);
+            uint8_t c8 = calc_crc8(rx_buf, CHUNK_SIZE);
+
+            received      += copy_len;
+            last_step_len  = copy_len;
+            next_seq++;
+
+            if (received == img_size) {
+                if (calc_crc32((const void *)(uintptr_t)load_addr, img_size) == total_crc) {
+                    state = ST_VERIFIED_OK;
+                    rom_set_status(state, c8, next_seq);
+                } else {
+                    state = ST_ERROR;
+                    rom_set_status(state, 0xE4 /*ERR_TOTAL_CRC*/, next_seq);
+                }
+            } else {
+                rom_set_status(state, c8, next_seq);
+            }
+        }
+        /* [C] 4B 제어 명령 (CMD_REWIND 0xE0 / CMD_BOOT 0x30) */
+        else if (len == 4) {
+            if (rx_buf[0] == 0xE0 &amp;&amp; last_step_len &gt; 0) {
+                /* 직전 64B CRC8 불일치 시 Host가 요청 -> 1칸 되감기 */
+                received -= last_step_len;
+                last_step_len = 0;
+                next_seq--;
+                state = ST_READY_DATA;
+                rom_set_status(state, 0x00, next_seq);
+            }
+            else if (rx_buf[0] == 0x30 &amp;&amp; rx_buf[1] == 0xB0 &amp;&amp; rx_buf[2] == 0x07 &amp;&amp; state == ST_VERIFIED_OK) {
+                hw_target_deinit();
+                arch_dsb_icache_inv_isb(); /* ARM 명령어 캐시 동기화 후 점프 */
+                ((void (*)(void))(uintptr_t)entry_addr)();
+            }
+        }
+    }
+}</pre>
+
+        <pre id="codeHostView" class="hidden"># Host(AP / BMC / MCU / FTDI Bridge) 측 64B 저속 Recovery 업로더 로직
+import struct, zlib
+
+CHUNK = 64
+
+def upload_bl1_recovery(bus, dyn_addr: int, bl1_bytes: bytes, load_addr: int, entry_addr: int):
+    # 0. Warm Reset 대비 주소 초기화 후 동적 주소 부여 (저속 1MHz SDR)
+    bus.ccc_rstdaa()
+    bus.ccc_entdaa_or_setdasa(dyn_addr)
+
+    # 1. CMD_START (20 Bytes) 전송 + Status 확인
+    total_crc = zlib.crc32(bl1_bytes) &amp; 0xFFFFFFFF
+    hdr = struct.pack("&lt;4sIIII", b"RBL1", load_addr, len(bl1_bytes), entry_addr, total_crc)
+    bus.private_write(dyn_addr, hdr)
+
+    magic, st, err, seq = bus.private_read(dyn_addr, 4)
+    assert magic == 0xA5 and st == 0x01 and seq == 0, f"Header rejected: st={st:#x}, err={err:#x}"
+
+    # 2. 64B 단위 청크 전송 루프 (마지막 청크는 0x00 패딩해 항상 64B 고정)
+    expected_seq = 0
+    for offset in range(0, len(bl1_bytes), CHUNK):
+        raw = bl1_bytes[offset : offset + CHUNK].ljust(CHUNK, b"\x00")
+        my_crc8 = calc_crc8(raw)
+
+        for attempt in range(3):
+            bus.private_write(dyn_addr, raw)
+            magic, st, rom_crc8, rom_seq = bus.private_read(dyn_addr, 4)
+
+            next_exp = (expected_seq + 1) &amp; 0xFF
+            if magic == 0xA5 and rom_seq == next_exp and rom_crc8 == my_crc8:
+                expected_seq = next_exp
+                break  # 정상 수신! 다음 64B 청크로 이동
+
+            # A) T-bit 패리티 에러 등으로 패킷 자체가 버려진 경우 (rom_seq 변화 없음) -> 그냥 재전송
+            if rom_seq == expected_seq:
+                continue
+
+            # B) 수신은 됐으나 데이터 오염(rom_crc8 != my_crc8) -> 1칸 되감기(CMD_REWIND) 후 재전송
+            bus.private_write(dyn_addr, bytes([0xE0, expected_seq, 0x00, 0x00]))
+            bus.private_read(dyn_addr, 4)
+        else:
+            raise RuntimeError(f"Chunk at {offset:#x} failed after 3 retries")
+
+    # 3. 전체 이미지 CRC32 통과(VERIFIED_OK == 0x02) 확인 후 부팅 점프 명령!
+    assert st == 0x02, f"Final CRC32 mismatch! st={st:#x}"
+    bus.private_write(dyn_addr, bytes([0x30, 0xB0, 0x07, 0x00]))
+    print("BL1 Recovery Boot Complete!")</pre>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         VIEW 3: CCC & REGISTER CHEATSHEET
+    ========================================================= -->
     <div id="viewSheet" class="wrap hidden" style="padding:0;">
       <div class="card">
         <h2>ROM 부팅 필수 CCC 치트시트</h2>
@@ -307,7 +653,7 @@
               <tr><td><strong>ENTDAA</strong></td><td>Broadcast</td><td><code>0x07</code></td><td>48-bit PID+BCR+DCR 중재 후 동적 주소 부여</td></tr>
               <tr><td><strong>SETAASA</strong></td><td>Broadcast</td><td><code>0x29</code></td><td>Static Address를 그대로 Dynamic Address로 승격</td></tr>
               <tr><td><strong>SETDASA</strong></td><td>Direct Set</td><td><code>0x87</code></td><td>특정 Static Address 장치에 원하는 동적 주소 지정</td></tr>
-              <tr><td><strong>SETMWL/MRL</strong></td><td>Bcast/Direct</td><td><code>0x08/0x09</code></td><td>최대 Write/Read 바이트 길이 제한 (FIFO 보호)</td></tr>
+              <tr><td><strong>SETMWL/MRL</strong></td><td>Bcast/Direct</td><td><code>0x08/0x09</code></td><td>최대 Write(<code>64B</code>) / Read(<code>4B</code>) 길이 제한 (소형 FIFO 보호)</td></tr>
               <tr><td><strong>GETSTATUS</strong></td><td>Direct Get</td><td><code>0x8C</code></td><td>Target 상태 16-bit 조회</td></tr>
               <tr><td><strong>GETPID/BCR/DCR</strong></td><td>Direct Get</td><td><code>0x8D~0x8F</code></td><td>칩 고유 ID · 버스 특성 · 장치 종류 조회</td></tr>
             </tbody>
@@ -316,21 +662,126 @@
       </div>
 
       <div class="card">
-        <h2>저속 ROM 부팅 실무 체크리스트 4가지</h2>
+        <h2>저속 64B Recovery ROM 실무 체크리스트 5가지</h2>
         <ul style="margin:6px 0 0; padding-left:18px; font-size:13.5px; display:flex; flex-direction:column; gap:6px;">
-          <li><strong>Clock Stretching 금지</strong>: Target(ROM)은 바빠도 SCL을 못 잡음 → <strong>256B 청크 Write + Status Polling Read</strong> 필수!</li>
-          <li><strong>권장 저속 클럭</strong>: Open-Drain <code>100kHz ~ 1MHz</code>, Push-Pull <code>1MHz ~ 4MHz</code> (PLL 미동작 상태에서도 안정).</li>
-          <li><strong>Pull-up 저항</strong>: I2C용 4.7~10kΩ은 느림 → I3C는 <code>1kΩ ~ 2.2kΩ</code> 또는 Controller 내장 Weak Pull-up 사용.</li>
-          <li><strong>BCR 권장값</strong>: <code>0x01</code> (I3C Target, SDR 전용, HDR/IBI 미사용, Speed Limit=1).</li>
+          <li><strong>소형 RX FIFO 보호</strong>: 1회 Write 크기를 <strong>64B 고정(16 Words)</strong>으로 제한하고 <code>SETMWL=64</code>를 선언해 Clock Stretching 없이도 Overrun을 원천 차단하세요.</li>
+          <li><strong>TX FIFO Flush 필수</strong>: 새 4B Status를 써 넣기 전 반드시 TX FIFO를 비워야 이전 안 읽힌 상태값이 밀려 나가지 않습니다.</li>
+          <li><strong>I2C 겸용 가능성</strong>: 만약 보드에 I3C 하드웨어조차 없고 <strong>I2C Target IP만 있는 칩</strong>이라도, 위 <code>20B Header + 64B Data + 4B Status</code> 프로토콜은 I2C 위에서도 <strong>코드 한 줄 안 바꾸고 100% 동일하게 동작</strong>합니다! *(단, I3C 버스에 I2C 레거시 타겟으로 붙을 땐 50ns Spike Filter가 켜져 있어야 하며 Open-Drain/FM+ 속도로만 통신해야 함)*</li>
+          <li><strong>권장 저속 클럭</strong>: Open-Drain <code>400kHz ~ 1MHz</code>, Push-Pull <code>1MHz ~ 2MHz</code> (Recovery 모드에서는 신호 무결성이 속도보다 훨씬 중요).</li>
+          <li><strong>무한 대기 방지</strong>: Recovery 진입 후 일정 시간(예: 500ms~3s) 동안 유효한 <code>RBL1</code> 헤더가 안 오면 Watchdog/Fallback으로 빠져나가게 설계하세요.</li>
         </ul>
       </div>
     </div>
   </div>
 
   <script>
-    const state = { role: "target", daa: "entdaa", step: 0, playing: false, timer: null };
+    const state = {
+      scenario: "recovery", // "recovery" | "basic"
+      role: "target",
+      daa: "entdaa",
+      step: 0,
+      playing: false,
+      timer: null
+    };
 
-    function getSteps() {
+    function getRecoverySteps() {
+      return [
+        {
+          short: "1. 저속 DAA & 준비",
+          title: "Step 1. Recovery 모드 진입 & 저속 주소 할당 (OCP HW 없음)",
+          subtitle: "전용 OCP CSR 없이 기본 64B FIFO만 활성화 · 4B 초기 Status(0xA5) 프리로드",
+          mode: "OD → PP 저속", modeType: "mixed", clock: "1.0 MHz Safe", fsm: "ST_IDLE (0x00)", sram: 0,
+          desc: "칩이 Recovery 부팅 모드로 진입하면 기본 Target FIFO만 켜고 MWL=64B, MRL=4B로 설정합니다. Host가 RSTDAA → ENTDAA(또는 SETDASA)로 주소(0x08)를 부여하면, ROM은 TX FIFO를 비우고 초기 상태 [0xA5, IDLE, 0x00, seq=0] 4바이트를 미리 넣어둡니다.",
+          code: "hw_target_init_low_speed(); // MWL=64, MRL=4\n// Host가 RSTDAA(0x06) 후 동적 주소 0x08 할당\nrom_set_status(ST_IDLE, 0x00, 0); // TX=[A5 00 00 00]",
+          regs: { MODE: "CUSTOM 64B RECOVERY", DYN_ADDR: "0x08 (VALID!)", RX_FIFO: "0 / 64 B", TX_STATUS: "A5 00 00 00", NEXT_SEQ: "0", LAST_ERR: "0x00 (NONE)" },
+          wave: [
+            { label: "0x7E+W", bits: [1,1,1,1,1,1,0,0], mode: "od", tag: "Broadcast" },
+            { label: "ACK", bits: [0], mode: "od", isNinth: true, tag: "ACK" },
+            { label: "SETDASA/DAA", bits: [1,0,0,0,0,1,1,1], mode: "pp", tag: "DA=0x08 확정" },
+            { label: "T=1", bits: [1], mode: "pp", isNinth: true, tag: "Parity" }
+          ]
+        },
+        {
+          short: "2. 20B 헤더 수신",
+          title: "Step 2. CMD_START (20B Write) → 4B Status 폴링",
+          subtitle: "Magic('RBL1'), LoadAddr, ImgSize, EntryAddr, TotalCRC32 수신 및 범위 검증",
+          mode: "PUSH-PULL 1MHz", modeType: "pp", clock: "SDR 1.0 MHz", fsm: "ST_READY_DATA", sram: 0,
+          desc: "Host가 20바이트 부트 헤더를 Private Write로 보냅니다. ROM은 Integer Overflow 없이 허용된 BL1 SRAM 영역인지 검사한 뒤, TX FIFO를 Flush하고 [0xA5, READY_DATA(0x01), 0x00, next_seq=0]을 적재합니다. Host가 4B Read로 준비 완료를 확인합니다.",
+          code: "if (len == 20 && magic == 0x314C4252) {\n  if (!is_valid_bl1_sram(load, size, entry)) return ERR;\n  state = ST_READY_DATA; next_seq = 0;\n  rom_set_status(ST_READY_DATA, 0x00, 0);\n}",
+          regs: { MODE: "HEADER ACCEPTED", DYN_ADDR: "0x08", RX_FIFO: "20 / 64 B", TX_STATUS: "A5 01 00 00!", NEXT_SEQ: "0", LAST_ERR: "0x00 (OK)" },
+          wave: [
+            { label: "0x08+W", bits: [0,0,0,1,0,0,0,0], mode: "od", tag: "CMD_START" },
+            { label: "'R'(0x52)", bits: [0,1,0,1,0,0,1,0], mode: "pp", tag: "Magic(20B)" },
+            { label: "Sr+08/R", bits: [0,0,0,1,0,0,0,1], mode: "od", tag: "4B Status" },
+            { label: "0xA5_01", bits: [1,0,1,0,0,1,0,1], mode: "pp", tag: "READY!" },
+            { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "End(4B)" }
+          ]
+        },
+        {
+          short: "3. 64B 청크 #0",
+          title: "Step 3. 64B 고정 청크 #0 수신 (16 × 32-bit Words)",
+          subtitle: "64B RX FIFO에 딱 맞게 100% 하드웨어 버퍼링 → Overrun 불가능!",
+          mode: "PUSH-PULL 1MHz", modeType: "pp", clock: "SDR 1.0 MHz", fsm: "ST_READY_DATA", sram: 35,
+          desc: "Host가 첫 64바이트 BL1 청크를 Private Write로 전송합니다. 64B 소형 RX FIFO가 한 패킷을 통째로 받아주므로 Clock Stretching 없이도 절대 데이터가 유실되지 않습니다. ROM은 SRAM에 복사 후 64B의 CRC8(예: 0x7C)과 증가된 next_seq=1을 Status에 적재합니다.",
+          code: "memcpy(load_addr + received, rx_buf, 64);\nuint8_t c8 = calc_crc8(rx_buf, 64);\nreceived += 64; next_seq++; // 0 -> 1\nrom_set_status(ST_READY_DATA, c8, next_seq);",
+          regs: { MODE: "CHUNK #0 OK", DYN_ADDR: "0x08", RX_FIFO: "64 / 64 B (Full)", TX_STATUS: "A5 01 7C 01!", NEXT_SEQ: "1 (증가됨!)", LAST_ERR: "CRC8=0x7C" },
+          wave: [
+            { label: "0x08+W", bits: [0,0,0,1,0,0,0,0], mode: "od", tag: "Chunk #0" },
+            { label: "DATA[64B]", bits: [1,1,0,1,0,0,1,0], mode: "pp", tag: "16x32b Words" },
+            { label: "T=1", bits: [1], mode: "pp", isNinth: true, tag: "Odd P" },
+            { label: "Read 4B", bits: [0,0,0,0,0,0,0,1], mode: "pp", tag: "next_seq=1!" },
+            { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "End" }
+          ]
+        },
+        {
+          short: "4. 에러 & 재전송!",
+          title: "Step 4. [복구 검증] 청크 #1 노이즈 에러 → 그 64B만 재전송!",
+          subtitle: "T-bit 패리티 오류 시 포인터·next_seq=1 동결 → 처음부터 다시 받을 필요 없음",
+          mode: "RETRY RECOVERY", modeType: "od", clock: "SDR 1.0 MHz", fsm: "WAIT_RETRY_#1", sram: 35,
+          desc: "청크 #1 전송 중 노이즈로 T-bit 패리티 에러가 발생했습니다! ROM은 RX FIFO를 비우고 write_ptr와 next_seq(여전히 1)를 움직이지 않은 채 ERR_PARITY(0xE1)를 기록합니다. Host는 Status Read에서 next_seq가 2가 아니라 1인 것을 보고 즉시 청크 #1만 재전송해 복구합니다.",
+          code: "if (hw_parity_err) {\n  hw_target_flush_rx_fifo(); // 오염 데이터 폐기\n  // received, next_seq(=1) 절대 변경 안 함!\n  rom_set_status(state, 0xE1 /*PARITY*/, next_seq);\n}",
+          regs: { MODE: "PARITY ERR -> RETRY", DYN_ADDR: "0x08", RX_FIFO: "0 / 64 B (Flushed)", TX_STATUS: "A5 01 E1 01", NEXT_SEQ: "1 (동결 유지)", LAST_ERR: "0xE1 (재전송 유도)" },
+          wave: [
+            { label: "Chunk #1", bits: [1,0,1,1,0,1,0,0], mode: "pp", tag: "노이즈 유입!" },
+            { label: "Bad T!", bits: [0], mode: "od", isNinth: true, tag: "패리티 불일치" },
+            { label: "Status Read", bits: [1,1,1,0,0,0,0,1], mode: "pp", tag: "ERR=E1, seq=1" },
+            { label: "Retry #1", bits: [1,0,1,1,0,0,0,0], mode: "pp", tag: "재전송 성공!" }
+          ]
+        },
+        {
+          short: "5. 패딩 & CRC32",
+          title: "Step 5. 마지막 64B(0x00 패딩) 수신 & 전체 BL1 CRC32 검증",
+          subtitle: "실제 남은 바이트만 SRAM 반영 후 전체 이미지 무결성 최종 확인",
+          mode: "PUSH-PULL 1MHz", modeType: "pp", clock: "SDR 1.0 MHz", fsm: "ST_VERIFIED_OK", sram: 100,
+          desc: "마지막 청크가 28바이트뿐이라도 Host는 0x00을 채워 64B 고정 길이로 보냅니다. ROM은 실제 남은 크기(img_size - received = 28B)만 SRAM에 복사한 뒤, 전체 BL1 이미지의 CRC32를 계산해 헤더의 total_crc와 일치하면 state = VERIFIED_OK(0x02)로 전환합니다.",
+          code: "uint32_t copy_len = min(64, img_size - received);\nmemcpy(load_addr + received, rx_buf, copy_len);\nif (received + copy_len == img_size) {\n  if (crc32(load_addr, img_size) == total_crc)\n    state = ST_VERIFIED_OK; // 0x02!\n}",
+          regs: { MODE: "ALL CHUNKS DONE", DYN_ADDR: "0x08", RX_FIFO: "64 / 64 B (Padded)", TX_STATUS: "A5 02 3F 80!", NEXT_SEQ: "0x80 (완료)", LAST_ERR: "TOTAL CRC32 OK!" },
+          wave: [
+            { label: "Last 64B", bits: [0,1,1,0,0,0,0,0], mode: "pp", tag: "Data+0x00 Pad" },
+            { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "Odd P" },
+            { label: "Status Read", bits: [0,0,0,0,0,0,1,0], mode: "pp", tag: "ST=02(VERIFIED!)" },
+            { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "End" }
+          ]
+        },
+        {
+          short: "6. CMD_BOOT 점프",
+          title: "Step 6. CMD_BOOT(4B) 수신 → I3C 정리 & DSB/ISB → BL1 실행!",
+          subtitle: "ST_VERIFIED_OK 상태에서만 점프 허용 · 명령어 캐시 동기화 후 제어권 이양",
+          mode: "RECOVERY DONE", modeType: "done", clock: "JUMP TO BL1", fsm: "JUMP_BL1", sram: 100,
+          desc: "Host가 Status에서 ST_VERIFIED_OK(0x02)를 확인한 뒤 4바이트 부팅 명령 [0x30, 0xB0, 0x07, 0x00]을 보냅니다. ROM은 I3C Target 블록을 깔끔하게 끄고 ARM DSB + I-Cache Invalidate + ISB를 수행한 뒤 SRAM의 BL1 Entry로 점프합니다!",
+          code: "if (rx_buf[0] == 0x30 && state == ST_VERIFIED_OK) {\n  hw_target_deinit();\n  __DSB(); icache_invalidate_all(); __ISB();\n  ((void (*)(void))(uintptr_t)entry_addr)();\n}",
+          regs: { MODE: "BL1 RUNNING!", DYN_ADDR: "CLEAN", RX_FIFO: "OFF", TX_STATUS: "BOOTED", NEXT_SEQ: "-", LAST_ERR: "JUMP SUCCESS!" },
+          wave: [
+            { label: "0x08+W", bits: [0,0,0,1,0,0,0,0], mode: "od", tag: "CMD_BOOT" },
+            { label: "0x30_B0_07", bits: [0,0,1,1,0,0,0,0], mode: "pp", tag: "4B Exec" },
+            { label: "P", bits: [1], mode: "pp", tag: "STOP" },
+            { label: "BL1 RUN!", bits: [1,1,1,1], mode: "pp", tag: "SRAM Entry!" }
+          ]
+        }
+      ];
+    }
+
+    function getBasicSteps() {
       const isTarget = state.role === "target";
       const isEnt = state.daa === "entdaa";
       const roleLabel = isTarget ? "Host → Boot ROM(Target)" : "Boot ROM(Controller) → 외부 장치";
@@ -344,17 +795,15 @@
           code: isTarget
             ? "I3C->STATIC_ADDR = 0x2A;\nI3C->PID = 0x00001234_56780001;\nI3C->BCR = 0x01; // SDR-only\nI3C->CTRL = TARGET_ENABLE;"
             : "I3C->CLK_OD = div(1MHz);\nI3C->CLK_PP = div(4MHz);\nI3C->CTRL = CONTROLLER_ENABLE;",
-          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x00 (미할당)", FIFO: "0 / 256 B" },
+          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x00 (미할당)", FIFO: "0 / 64 B" },
           wave: [{ label: "IDLE", bits: [1,1,1,1,1,1,1,1], mode: "od", tag: "Bus Free" }]
         },
         {
           short: "2. RSTDAA", title: "Step 2. RSTDAA (0x06) — 주소 초기화", subtitle: "Warm Boot 시 이전 Dynamic Address 꼬임 방지",
-          mode: "OD → PP", modeType: "mixed", clock: "OD 1M → PP 4M", fsm: "WAIT_DAA", sram: 0,
+          mode: "OD → PP", modeType: "mixed", clock: "OD 1M → PP 2M", fsm: "WAIT_DAA", sram: 0,
           desc: "Controller가 Open-Drain으로 START + 0x7E/W를 보내고 ACK를 받은 뒤, Push-Pull로 전환해 RSTDAA(0x06) + Odd Parity(T=1)를 전송합니다.",
-          code: isTarget
-            ? "// HW Target FSM 자동 처리:\n// 0x7E/W ACK -> 0x06 -> DYN_ADDR = 0"
-            : "i3c_send_ccc_broadcast(0x06 /* RSTDAA */);",
-          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x00 (초기화)", FIFO: "0 / 256 B" },
+          code: isTarget ? "// HW Target FSM 자동 처리:\n// 0x7E/W ACK -> 0x06 -> DYN_ADDR = 0" : "i3c_send_ccc_broadcast(0x06 /* RSTDAA */);",
+          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x00 (초기화)", FIFO: "0 / 64 B" },
           wave: [
             { label: "S", bits: [0], mode: "od", tag: "START" },
             { label: "0x7E+W", bits: [1,1,1,1,1,1,0,0], mode: "od", tag: "Broadcast" },
@@ -368,10 +817,8 @@
           short: "3. ENTDAA", title: "Step 3. ENTDAA (0x07) — PID 중재 & 주소 확정", subtitle: "Target PID+BCR+DCR 응답 → Dynamic Address 0x08 부여",
           mode: "OPEN-DRAIN", modeType: "od", clock: "OD 1MHz", fsm: "ADDR_ASSIGNED", sram: 0,
           desc: "ENTDAA(0x07) 후 ReSTART + 0x7E/R에서 Target이 48-bit PID + BCR + DCR을 Open-Drain으로 송출하고, Controller가 0x08 + Parity를 부여해 ACK로 확정합니다.",
-          code: isTarget
-            ? "while (!(I3C->STATUS & STAT_DA_VALID)) {\n    check_timeout();\n} // DYN_ADDR = 0x08 확정!"
-            : "i3c_send_ccc_broadcast(0x07 /* ENTDAA */);\ni3c_entdaa_assign_da(0x08);",
-          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (VALID!)", FIFO: "0 / 256 B" },
+          code: isTarget ? "while (!(I3C->STATUS & STAT_DA_VALID)) {}\n// DYN_ADDR = 0x08 확정!" : "i3c_send_ccc_broadcast(0x07);\ni3c_entdaa_assign_da(0x08);",
+          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (VALID!)", FIFO: "0 / 64 B" },
           wave: [
             { label: "0x07", bits: [0,0,0,0,0,1,1,1], mode: "pp", tag: "ENTDAA" },
             { label: "Sr+7E/R", bits: [1,1,1,1,1,1,0,1], mode: "od", tag: "ReSTART" },
@@ -381,12 +828,10 @@
           ]
         } : {
           short: "3. SETDASA", title: "Step 3. SETDASA (0x87) — Static→Dynamic 고속 승격", subtitle: "PID 중재 생략: Static(0x2A) → Dynamic(0x08)",
-          mode: "OD → PP", modeType: "mixed", clock: "OD 1M → PP 4M", fsm: "ADDR_ASSIGNED", sram: 0,
+          mode: "OD → PP", modeType: "mixed", clock: "OD 1M → PP 2M", fsm: "ADDR_ASSIGNED", sram: 0,
           desc: "Static Address(0x2A)를 이미 아는 1:1 연결이라면 SETDASA(0x87)로 중재 없이 1바이트만에 Dynamic Address(0x08)를 확정합니다.",
-          code: isTarget
-            ? "// Static 0x2A 매칭 -> 새 DA 0x08 반영\nwhile (!(I3C->STATUS & STAT_DA_VALID)) {}"
-            : "i3c_send_ccc_direct_set(0x87, 0x2A, 0x08 << 1);",
-          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (VALID!)", FIFO: "0 / 256 B" },
+          code: isTarget ? "while (!(I3C->STATUS & STAT_DA_VALID)) {}" : "i3c_send_ccc_direct_set(0x87, 0x2A, 0x08 << 1);",
+          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (VALID!)", FIFO: "0 / 64 B" },
           wave: [
             { label: "0x87", bits: [1,0,0,0,0,1,1,1], mode: "pp", tag: "SETDASA" },
             { label: "Sr+2A/W", bits: [0,1,0,1,0,1,0,0], mode: "od", tag: "Static 0x2A" },
@@ -396,49 +841,24 @@
           ]
         },
         {
-          short: "4. 헤더수신", title: "Step 4. Private Write — Boot Header (Push-Pull)", subtitle: "Magic, Size, LoadAddr, EntryAddr, CRC32 수신",
-          mode: "PUSH-PULL", modeType: "pp", clock: "PP 4MHz", fsm: "WAIT_HEADER", sram: 10,
-          desc: "Dynamic Address(0x08)로 직접 통신합니다. 데이터는 깔끔한 Push-Pull 직각 파형으로 전송되며 매 바이트 뒤 Odd Parity(T-bit)가 붙습니다.",
-          code: "boot_header_t hdr;\ni3c_target_recv(&hdr, sizeof(hdr));\nif (hdr.magic != 0x49334342) return ERR_HDR;",
-          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (ACTIVE)", FIFO: "20 / 256 B" },
-          wave: [
-            { label: "0x08+W", bits: [0,0,0,1,0,0,0,0], mode: "od", tag: "DynAddr" },
-            { label: "ACK", bits: [0], mode: "od", isNinth: true, tag: "ACK" },
-            { label: "0x49('I')", bits: [0,1,0,0,1,0,0,1], mode: "pp", tag: "Magic[0]" },
-            { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "Odd P" },
-            { label: "0x33('3')", bits: [0,0,1,1,0,0,1,1], mode: "pp", tag: "Magic[1]" },
-            { label: "T=1", bits: [1], mode: "pp", isNinth: true, tag: "Odd P" }
-          ]
-        },
-        {
-          short: "5. 청크+폴링", title: "Step 5. Clock Stretching 금지 대응: 청크+Polling", subtitle: "256B Write 후 Private Read로 READY 확인 (T-bit=0 종료)",
-          mode: "PUSH-PULL", modeType: "pp", clock: "PP 4MHz", fsm: "RECV_CHUNKS", sram: 75,
-          desc: "I3C는 Clock Stretching이 금지되므로 256B 청크마다 Host가 Private Read(0x08/R)로 READY 상태를 확인합니다. ROM은 마지막 바이트 뒤 T-bit=0으로 응답 끝을 알립니다.",
-          code: "while (remain > 0) {\n  i3c_recv_chunk(sram_ptr, 256);\n  i3c_tx_status(STATUS_READY); // T=0 End\n  remain -= 256;\n}",
-          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (ACTIVE)", FIFO: "256 / 256 B" },
+          short: "4. 64B 청크+폴링", title: "Step 4. 64B Private Write + 4B Status Read", subtitle: "Clock Stretching 금지 대응: 64B마다 4B Status 폴링",
+          mode: "PUSH-PULL", modeType: "pp", clock: "PP 1~2MHz", fsm: "RECV_64B", sram: 75,
+          desc: "64B 단위로 데이터를 끊어 보내고 Host가 4B Status를 읽습니다. ROM은 4번째 바이트 뒤 T-bit=0으로 End-of-Data를 알립니다.",
+          code: "while (remain > 0) {\n  i3c_recv_64b(sram_ptr);\n  rom_set_status(ST_READY, crc8, ++seq);\n  remain -= 64;\n}",
+          regs: { CTRL: isTarget ? "TARGET_EN" : "CTRL_EN", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (ACTIVE)", FIFO: "64 / 64 B" },
           wave: [
             { label: "0x08+R", bits: [0,0,0,1,0,0,0,1], mode: "od", tag: "Status Read" },
             { label: "ACK", bits: [0], mode: "od", isNinth: true, tag: "ACK" },
-            { label: "0x01", bits: [0,0,0,0,0,0,0,1], mode: "pp", tag: "READY" },
+            { label: "0xA5", bits: [1,0,1,0,0,1,0,1], mode: "pp", tag: "READY" },
             { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "End-of-Data" },
             { label: "P", bits: [1], mode: "pp", tag: "STOP" }
           ]
-        },
-        {
-          short: "6. 검증&점프", title: "Step 6. CRC32 검증 → I3C 정리 → SRAM 점프!", subtitle: "부트 이미지 100% 적재 완료 · BL1 제어권 이양",
-          mode: "BOOT OK", modeType: "done", clock: "I3C OFF", fsm: "JUMP_SRAM", sram: 100,
-          desc: "전체 이미지 CRC32 검증을 통과하면 STATUS_BOOT_OK를 응답하고, I3C 블록을 비활성화한 뒤 SRAM Entry Address로 점프해 부팅을 완료합니다.",
-          code: "if (crc32(load, size) == hdr.crc32) {\n  i3c_tx_status(STATUS_BOOT_OK);\n  I3C->CTRL = 0;\n  ((void(*)(void))hdr.entry_addr)();\n}",
-          regs: { CTRL: "0x00 (CLEAN)", PID: "1234_56780001", BCR: "0x01 (SDR)", STATIC: "0x2A", DYN_ADDR: "0x08 (DONE)", FIFO: "CRC32 OK!" },
-          wave: [
-            { label: "0x08+R", bits: [0,0,0,1,0,0,0,1], mode: "od", tag: "Final" },
-            { label: "ACK", bits: [0], mode: "od", isNinth: true, tag: "ACK" },
-            { label: "0xAA", bits: [1,0,1,0,1,0,1,0], mode: "pp", tag: "BOOT_OK" },
-            { label: "T=0", bits: [0], mode: "pp", isNinth: true, tag: "End" },
-            { label: "JUMP!", bits: [1,1,1,1], mode: "pp", tag: "0x20000000" }
-          ]
         }
       ];
+    }
+
+    function getSteps() {
+      return state.scenario === "recovery" ? getRecoverySteps() : getBasicSteps();
     }
 
     function cv(name) { return getComputedStyle(document.body).getPropertyValue(name).trim(); }
@@ -509,7 +929,13 @@
 
     function renderUI() {
       const steps = getSteps();
+      if (state.step >= steps.length) state.step = 0;
       const cur = steps[state.step];
+
+      document.getElementById("scenRecovery").className = "btn sm" + (state.scenario === "recovery" ? " warn-active" : "");
+      document.getElementById("scenBasic").className = "btn sm" + (state.scenario === "basic" ? " active" : "");
+      document.getElementById("basicSubControls").classList.toggle("hidden", state.scenario !== "basic");
+
       document.getElementById("roleTarget").className = "btn sm" + (state.role === "target" ? " active" : "");
       document.getElementById("roleController").className = "btn sm" + (state.role === "controller" ? " active" : "");
       document.getElementById("daaEnt").className = "btn sm" + (state.daa === "entdaa" ? " active" : "");
@@ -519,7 +945,7 @@
       strip.innerHTML = "";
       steps.forEach((s, i) => {
         const b = document.createElement("button");
-        b.className = "btn sm" + (i === state.step ? " active" : "");
+        b.className = "btn sm" + (i === state.step ? (state.scenario === "recovery" ? " warn-active" : " active") : "");
         b.textContent = s.short;
         b.onclick = () => { stopPlay(); state.step = i; renderUI(); };
         strip.appendChild(b);
@@ -540,16 +966,35 @@
       const regList = document.getElementById("regList");
       regList.innerHTML = "";
       Object.entries(cur.regs).forEach(([k, v]) => {
-        const hi = v.includes("VALID") || v.includes("OK");
+        const isErr = v.includes("E1") || v.includes("RETRY");
+        const hi = v.includes("!") || v.includes("OK");
         const div = document.createElement("div");
         div.className = "reg-row";
-        div.innerHTML = `<span class="muted">${k}</span><span style="${hi ? 'color:var(--success);font-weight:700;' : ''}">${v}</span>`;
+        const st = isErr ? "color:var(--error);font-weight:700;" : (hi ? "color:var(--success);font-weight:700;" : "");
+        div.innerHTML = `<span class="muted">${k}</span><span style="${st}">${v}</span>`;
         regList.appendChild(div);
       });
       document.getElementById("sramPct").textContent = cur.sram + "%";
       document.getElementById("sramBar").style.width = cur.sram + "%";
       document.getElementById("btnPlay").textContent = state.playing ? "⏸ 일시정지" : "▶ 자동 재생";
       drawWave(cur);
+    }
+
+    function updateRecoveryTimeCalc() {
+      const kb = Math.max(1, parseFloat(document.getElementById("bl1Kb").value) || 64);
+      const mhz = parseFloat(document.getElementById("sdrClk").value) || 1.0;
+      const totalBytes = kb * 1024;
+      const chunks = Math.ceil(totalBytes / 64);
+      // Per 64B chunk: Address(2B equiv OD) + 64B(9 bits each) + Status Read(Addr + 4B*9 bits) + Firmware gap(~60us)
+      const bitsPerChunk = (1 + 64 + 1 + 4) * 9 + 12; // ~642 clock cycles
+      const wireSec = (chunks * bitsPerChunk) / (mhz * 1e6);
+      const fwGapSec = chunks * 0.00008; // ~80us SW polling turnaround per chunk
+      const totalMs = Math.round((wireSec + fwGapSec) * 1000);
+      const secStr = totalMs >= 1000 ? `${(totalMs / 1000).toFixed(2)}초` : `${totalMs} ms`;
+      document.getElementById("timeResult").innerHTML =
+        `• 총 64B 청크 수: <strong>${chunks.toLocaleString()}개</strong> (+ 20B 헤더 1개)<br/>` +
+        `• 4B Status 폴링 왕복 포함 예상 시간: <strong style="color:var(--success);font-size:14px;">약 ${secStr}</strong><br/>` +
+        `<span class="muted">→ 저속(${mhz}MHz) 64B 폴링만으로도 Recovery 부팅에 전혀 답답함이 없습니다!</span>`;
     }
 
     function updateParity() {
@@ -576,12 +1021,18 @@
       state.timer = setInterval(() => {
         if (state.step < getSteps().length - 1) { state.step++; renderUI(); }
         else { stopPlay(); renderUI(); }
-      }, 2800);
+      }, 3000);
     };
+
+    document.getElementById("scenRecovery").onclick = () => { stopPlay(); state.scenario = "recovery"; state.step = 0; renderUI(); };
+    document.getElementById("scenBasic").onclick = () => { stopPlay(); state.scenario = "basic"; state.step = 0; renderUI(); };
     document.getElementById("roleTarget").onclick = () => { stopPlay(); state.role = "target"; renderUI(); };
     document.getElementById("roleController").onclick = () => { stopPlay(); state.role = "controller"; renderUI(); };
     document.getElementById("daaEnt").onclick = () => { stopPlay(); state.daa = "entdaa"; renderUI(); };
     document.getElementById("daaSet").onclick = () => { stopPlay(); state.daa = "setdasa"; renderUI(); };
+
+    document.getElementById("bl1Kb").addEventListener("input", updateRecoveryTimeCalc);
+    document.getElementById("sdrClk").addEventListener("change", updateRecoveryTimeCalc);
     document.getElementById("hexInput").addEventListener("input", updateParity);
     document.getElementById("randByte").onclick = () => {
       document.getElementById("hexInput").value = "0x" + Math.floor(Math.random()*256).toString(16).toUpperCase().padStart(2,"0");
@@ -592,21 +1043,33 @@
       document.getElementById("themeBtn").textContent = isLight ? "🌙 다크" : "☀️ 라이트";
       renderUI();
     };
-    document.getElementById("tabSim").onclick = () => {
-      document.getElementById("viewSim").classList.remove("hidden");
-      document.getElementById("viewSheet").classList.add("hidden");
-      document.getElementById("tabSim").classList.add("active");
-      document.getElementById("tabSheet").classList.remove("active");
-      renderUI();
+
+    function switchMainTab(which) {
+      ["Sim", "Rec", "Sheet"].forEach(k => {
+        document.getElementById("view" + k).classList.toggle("hidden", k !== which);
+        document.getElementById("tab" + k).classList.toggle("active", k === which);
+      });
+      if (which === "Sim") renderUI();
+    }
+    document.getElementById("tabSim").onclick = () => switchMainTab("Sim");
+    document.getElementById("tabRec").onclick = () => switchMainTab("Rec");
+    document.getElementById("tabSheet").onclick = () => switchMainTab("Sheet");
+
+    document.getElementById("btnCodeRom").onclick = () => {
+      document.getElementById("codeRomView").classList.remove("hidden");
+      document.getElementById("codeHostView").classList.add("hidden");
+      document.getElementById("btnCodeRom").classList.add("active");
+      document.getElementById("btnCodeHost").classList.remove("active");
     };
-    document.getElementById("tabSheet").onclick = () => {
-      document.getElementById("viewSim").classList.add("hidden");
-      document.getElementById("viewSheet").classList.remove("hidden");
-      document.getElementById("tabSheet").classList.add("active");
-      document.getElementById("tabSim").classList.remove("active");
+    document.getElementById("btnCodeHost").onclick = () => {
+      document.getElementById("codeRomView").classList.add("hidden");
+      document.getElementById("codeHostView").classList.remove("hidden");
+      document.getElementById("btnCodeHost").classList.add("active");
+      document.getElementById("btnCodeRom").classList.remove("active");
     };
 
     renderUI();
+    updateRecoveryTimeCalc();
     updateParity();
   </script>
 </body>
